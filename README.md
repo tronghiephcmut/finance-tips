@@ -136,7 +136,9 @@ Dán đoạn văn, link bài báo hoặc link YouTube rồi bấm **Tóm tắt**
 Khi một cách lỗi hoặc hết lượt, trang tự chuyển sang cách sau và ghi chú lý do dưới bản tóm tắt.
 Chọn cố định một cách trong ⚙ của card. Không ghi key vào `sources.json` (file công khai).
 
-- YouTube: dùng phụ đề nếu có; không lấy được phụ đề (YouTube hay chặn máy chủ GitHub) thì tóm tắt phần mô tả video.
+- YouTube: dùng phụ đề nếu có (cần `pip install youtube-transcript-api`). Video không có phụ đề: nếu có `GEMINI_API_KEY`
+  thì Gemini nghe thẳng video (chỉ video công khai; video dài tốn nhiều token nên dễ hết lượt miễn phí trong ngày),
+  không có key thì dùng phần mô tả video nếu đủ dài.
 - Cài thêm trên máy: `pip install trafilatura youtube-transcript-api` (không cài vẫn chạy, đọc bài kém hơn).
 - **Lưu ý:** trên trang online, nội dung và bản tóm tắt hiện công khai, và nằm trong log Actions nếu repo công khai;
   tối đa 60.000 ký tự khi gửi qua GitHub.

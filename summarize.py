@@ -117,16 +117,20 @@ def fetch_article(url):
         raise RuntimeError("không đọc được nội dung bài (trang có thể cần đăng nhập hoặc tải bằng JavaScript)")
     return title, text
 
+def yt_title(vid):
+    import requests
+    url = f"https://www.youtube.com/watch?v={vid}"
+    try:
+        return requests.get("https://www.youtube.com/oembed", params={"url": url, "format": "json"},
+                            headers=_UA, timeout=15).json().get("title") or url
+    except Exception:  # noqa
+        return url
+
 def fetch_youtube(vid):
     """Trả về (tiêu đề, nội dung, ghi chú). Ưu tiên phụ đề; không có thì dùng mô tả video."""
     import requests
     url = f"https://www.youtube.com/watch?v={vid}"
-    title = url
-    try:
-        title = requests.get("https://www.youtube.com/oembed", params={"url": url, "format": "json"},
-                             headers=_UA, timeout=15).json().get("title") or url
-    except Exception:  # noqa
-        pass
+    title = yt_title(vid)
     errs = []
     try:
         from youtube_transcript_api import YouTubeTranscriptApi as Y
@@ -153,7 +157,7 @@ def fetch_youtube(vid):
             return title, desc, "chỉ dựa trên mô tả video (" + "; ".join(errs) + ")"
     except Exception:  # noqa
         pass
-    raise RuntimeError("không lấy được nội dung video: " + "; ".join(errs))
+    raise RuntimeError("video không có phụ đề, mô tả quá ngắn (" + "; ".join(errs) + ")")
 
 # ----------------------------------------------------------------- Tóm tắt
 SCHEMA = {"type": "object", "additionalProperties": False,
@@ -292,6 +296,40 @@ def gemini_summary(title, text, cfg):
     data["_model"] = model
     return data
 
+def gemini_video_summary(yt_url, title, cfg):
+    """Gemini nhận thẳng link YouTube công khai, tự nghe tiếng và xem hình (ít khung hình, độ phân giải thấp cho rẻ token)."""
+    import requests
+    key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
+    model = cfg.get("gemini_video_model") or cfg.get("gemini_model", "gemini-flash-lite-latest")
+    base = "https://generativelanguage.googleapis.com/v1beta"
+    prompt = f"<tieu_de_goc>{title}</tieu_de_goc>\nHãy tóm tắt nội dung chính của video trên (dựa vào lời nói trong video). {JSON_HINT}"
+    def call(video_part, low):
+        gc = {"temperature": 0.2, "maxOutputTokens": 1500, "responseMimeType": "application/json", "responseSchema": GEMINI_SCHEMA}
+        if low:
+            gc["mediaResolution"] = "MEDIA_RESOLUTION_LOW"
+        body = {"systemInstruction": {"parts": [{"text": SYSTEM}]},
+                "contents": [{"role": "user", "parts": [video_part, {"text": prompt}]}], "generationConfig": gc}
+        return requests.post(f"{base}/models/{model}:generateContent", json=body, headers={"x-goog-api-key": key}, timeout=300)
+    part = {"fileData": {"fileUri": yt_url}, "videoMetadata": {"fps": 0.1}}
+    r = call(part, True)
+    if r.status_code == 400 and "API_KEY" not in r.text:      # model không nhận tuỳ chọn fps / độ phân giải: gửi bản đơn giản
+        r = call({"fileData": {"fileUri": yt_url}}, False)
+    if r.status_code in (400, 403) and "API_KEY" in r.text:
+        raise RuntimeError("GEMINI_API_KEY không hợp lệ")
+    if r.status_code == 429:
+        raise RuntimeError("hết lượt miễn phí (video dài tốn nhiều token), thử lại sau")
+    if r.status_code >= 400:
+        raise RuntimeError(f"Gemini không xem được video (HTTP {r.status_code}): {r.text[:150]}")
+    j = r.json()
+    cand = (j.get("candidates") or [{}])[0]
+    data = _parse_json("".join(p.get("text", "") for p in (cand.get("content") or {}).get("parts", [])))
+    u = j.get("usageMetadata") or {}
+    if u:
+        data["tokens"] = {"in": u.get("promptTokenCount"), "out": u.get("candidatesTokenCount")}
+    data["cost_usd"] = 0
+    data["_model"] = model
+    return data
+
 def has_claude_credentials():
     if os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN"):
         return True
@@ -303,10 +341,25 @@ def summarize(inp, cfg=None):
     if not inp:
         raise RuntimeError("chưa nhập nội dung")
     kind, val = detect(inp)
-    note = ""
+    load_dotenv()
+    note, video_res = "", None
     if kind == "youtube":
-        title, text, note = fetch_youtube(val)
         source = f"https://www.youtube.com/watch?v={val}"
+        try:
+            title, text, note = fetch_youtube(val)
+        except RuntimeError as e:
+            title, text, note = yt_title(val), "", str(e)
+        has_gemini = bool(os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY"))
+        if (not text or note.startswith("chỉ dựa trên mô tả")) and has_gemini and cfg.get("provider") in ("auto", "gemini"):
+            try:                                # không có phụ đề: để Gemini nghe thẳng video
+                video_res = gemini_video_summary(source, title, cfg)
+                note = "AI nghe nội dung video (không có phụ đề)"
+            except Exception as e:  # noqa
+                note = (note + "; " if note else "") + f"Gemini xem video: {str(e)[:100]}"
+        if video_res is None and not text:
+            raise RuntimeError("Video không có phụ đề và mô tả quá ngắn nên không có chữ để tóm tắt. "
+                               + ("Gemini cũng không xem được video: " + note.split("Gemini xem video: ")[-1] if has_gemini else
+                                  "Thêm GEMINI_API_KEY (miễn phí) để AI nghe thẳng nội dung video."))
     elif kind == "url":
         title, text = fetch_article(val)
         source = val
@@ -317,13 +370,14 @@ def summarize(inp, cfg=None):
         text = text[:limit]
         note = (note + "; " if note else "") + f"nội dung dài, chỉ tóm tắt {limit:,} ký tự đầu".replace(",", ".")
     prov = cfg.get("provider", "auto")
-    load_dotenv()
     res, method, fails = None, "", []
     ways = [("gemini", gemini_summary, lambda: f"Gemini ({(res or {}).get('_model') or cfg.get('gemini_model')}, miễn phí)",
              lambda: bool(os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY"))),
             ("claude", claude_summary, lambda: "Claude Haiku 5.5" if cfg.get("model") == "claude-haiku-5-5" else f"Claude ({cfg.get('model')})",
              has_claude_credentials)]
-    for name, fn, label, ready in ways:
+    if video_res is not None:
+        res, method = video_res, f"Gemini ({video_res.get('_model')}, nghe video, miễn phí)"
+    for name, fn, label, ready in ([] if video_res is not None else ways):
         if prov not in ("auto", name) or (prov == "auto" and not ready()):
             continue
         try:
