@@ -310,16 +310,28 @@ def gemini_video_summary(yt_url, title, cfg):
         body = {"systemInstruction": {"parts": [{"text": SYSTEM}]},
                 "contents": [{"role": "user", "parts": [video_part, {"text": prompt}]}], "generationConfig": gc}
         return requests.post(f"{base}/models/{model}:generateContent", json=body, headers={"x-goog-api-key": key}, timeout=300)
-    part = {"fileData": {"fileUri": yt_url}, "videoMetadata": {"fps": 0.1}}
-    r = call(part, True)
-    if r.status_code == 400 and "API_KEY" not in r.text:      # model không nhận tuỳ chọn fps / độ phân giải: gửi bản đơn giản
-        r = call({"fileData": {"fileUri": yt_url}}, False)
-    if r.status_code in (400, 403) and "API_KEY" in r.text:
-        raise RuntimeError("GEMINI_API_KEY không hợp lệ")
-    if r.status_code == 429:
-        raise RuntimeError("hết lượt miễn phí (video dài tốn nhiều token), thử lại sau")
+    def err_msg(r):
+        try:
+            return r.json()["error"]["message"]
+        except Exception:  # noqa
+            return r.text[:300]
+    # Flash-Lite có thể không nhận video YouTube: thử thêm bản Flash
+    models = [model] + [m for m in ("gemini-flash-latest",) if m != model]
+    errs = []
+    for model in models:
+        r = call({"fileData": {"fileUri": yt_url}, "videoMetadata": {"fps": 0.1}}, True)
+        if r.status_code == 400 and "API_KEY" not in r.text:     # không nhận tuỳ chọn fps / độ phân giải: gửi bản đơn giản
+            errs.append(f"{model}: {err_msg(r)}")
+            r = call({"fileData": {"fileUri": yt_url}}, False)
+        if r.status_code in (400, 403) and "API_KEY" in r.text:
+            raise RuntimeError("GEMINI_API_KEY không hợp lệ")
+        if r.status_code < 400:
+            break
+        errs.append(f"{model}: HTTP {r.status_code} {err_msg(r)}")
+        if r.status_code == 429:
+            raise RuntimeError("hết lượt miễn phí (video dài tốn nhiều token), thử lại sau · " + " | ".join(errs))
     if r.status_code >= 400:
-        raise RuntimeError(f"Gemini không xem được video (HTTP {r.status_code}): {r.text[:150]}")
+        raise RuntimeError("Gemini không xem được video · " + " | ".join(errs))
     j = r.json()
     cand = (j.get("candidates") or [{}])[0]
     data = _parse_json("".join(p.get("text", "") for p in (cand.get("content") or {}).get("parts", [])))
@@ -355,7 +367,7 @@ def summarize(inp, cfg=None):
                 video_res = gemini_video_summary(source, title, cfg)
                 note = "AI nghe nội dung video (không có phụ đề)"
             except Exception as e:  # noqa
-                note = (note + "; " if note else "") + f"Gemini xem video: {str(e)[:100]}"
+                note = (note + "; " if note else "") + f"Gemini xem video: {str(e)[:600]}"
         if video_res is None and not text:
             raise RuntimeError("Video không có phụ đề và mô tả quá ngắn nên không có chữ để tóm tắt. "
                                + ("Gemini cũng không xem được video: " + note.split("Gemini xem video: ")[-1] if has_gemini else
