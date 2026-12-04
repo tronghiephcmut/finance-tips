@@ -7,7 +7,11 @@
     "symbols": {
       "Dow Jones": "^DJI",
       "S&P 500": "^GSPC",
-      "Nasdaq": "^IXIC"
+      "Nasdaq": "^IXIC",
+      "FPT": {
+        "src": "tradingview",
+        "code": "HOSE:FPT"
+      }
     }
   },
   "world_other": {
