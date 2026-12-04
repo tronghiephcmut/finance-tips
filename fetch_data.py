@@ -8,14 +8,19 @@ Cách dùng:
     python fetch_data.py --sample        # dùng sample_data.json (xem thử giao diện)
     python fetch_data.py --out out.html  # ghi ra file khác
 
-Mỗi khối dữ liệu có một "provider" chọn trong sources.json. Muốn thêm nguồn mới:
-viết một hàm nhận (cfg) trả về dict, rồi đăng ký vào PROVIDERS.
-Mọi provider đều được bọc try/except: nguồn nào lỗi thì khối đó để trống,
-trang vẫn được tạo và ghi rõ nguồn lỗi ở phần "sources".
+Mỗi khối dữ liệu trong sources.json có "provider". Danh mục khối, card hiển thị và
+provider hợp lệ nằm ở CATALOG bên dưới; trang web đọc CATALOG để hiện bảng chỉnh nguồn
+cho từng card. Thêm nguồn mới: viết hàm nhận (cfg) trả về dữ liệu, đăng ký vào PROVIDERS.
+Nguồn nào lỗi thì khối đó để trống (hoặc dùng số lần trước, có ghi ngày), lỗi ghi ở cuối card.
 """
-import argparse, json, math, os, re, sys, datetime as dt
+import argparse, json, math, os, re, sys, time, datetime as dt
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+VN_TZ = dt.timezone(dt.timedelta(hours=7))
+
+def now_vn():
+    return dt.datetime.now(VN_TZ)
+
 def load(name):
     with open(os.path.join(HERE, name), encoding="utf-8") as f:
         return json.load(f)
@@ -25,74 +30,228 @@ def safe(name, fn, *a, **k):
     try:
         return fn(*a, **k)
     except Exception as e:  # noqa
-        ERRORS.append(f"{name}: {type(e).__name__}: {e}")
+        ERRORS.append(f"{name}: {type(e).__name__}: {str(e)[:300]}")
         return None
 
 def sanitize_json(obj):
     if isinstance(obj, float):
-        if math.isnan(obj) or math.isinf(obj):
-            return None
-        return obj
-    elif isinstance(obj, dict):
+        return None if (math.isnan(obj) or math.isinf(obj)) else obj
+    if isinstance(obj, dict):
         return {k: sanitize_json(v) for k, v in obj.items()}
-    elif isinstance(obj, list):
+    if isinstance(obj, list):
         return [sanitize_json(x) for x in obj]
     return obj
 
-# ----------------------------------------------------------------- Yahoo Finance
-def yahoo_quotes(cfg):
-    """Trả về {label: {value, pct, change}} cho danh sách ticker."""
-    import yfinance as yf
-    out = {}
-    for label, sym in cfg["symbols"].items():
-        h = yf.Ticker(sym).history(period="5d", interval="1d")
-        closes = h["Close"].dropna() if "Close" in h and not h.empty else []
-        if len(closes) < 2:
-            continue
-        last, prev = float(closes.iloc[-1]), float(closes.iloc[-2])
-        if math.isnan(last) or math.isnan(prev):
-            continue
-        chg = last - prev
-        pct = (last / prev - 1) * 100 if prev != 0 else 0
-        out[label] = {"label": label, "value": round(last, 2),
-                      "change": round(chg, 2),
-                      "pct": round(pct, 2)}
-    return out
+def fmt_vn(n, d=2):
+    s = f"{n:,.{d}f}"
+    return s.replace(",", "X").replace(".", ",").replace("X", ".")
 
-# ----------------------------------------------------------------- Chỉ số VN: nhiều nguồn, thử lần lượt
+def sfmt(n, d=2):
+    """Số có dấu, định dạng Việt Nam: +1.234,56 / -0,20"""
+    return ("+" if n > 0 else "") + fmt_vn(n, d)
+
+def ddmm(iso):
+    try:
+        return dt.date.fromisoformat(iso).strftime("%d.%m")
+    except Exception:  # noqa
+        return iso or ""
+
+def no_comments(d):
+    return {k: v for k, v in (d or {}).items() if not str(k).startswith("_")}
+
 _UA = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/124 Safari/537.36",
        "Accept": "application/json, text/plain, */*", "Accept-Language": "vi,en;q=0.9"}
 TIMEOUT = 12
 
-def _pack(ts, closes, vols, days, label):
-    closes = [float(x) for x in closes][-days:]
-    ts = list(ts)[-days:]
-    vols = list(vols or [])[-days:]
+# ----------------------------------------------------------------- Giá chứng khoán / hàng hoá / tỷ giá
+# Mỗi mã trong "symbols" có thể lấy từ nguồn riêng:
+#   "S&P 500": "^GSPC"                                   -> dùng provider của khối (yahoo / cnbc)
+#   "S&P 500": {"src": "cnbc", "code": ".SPX"}           -> CNBC
+#   "S&P 500": {"src": "url", "url": "https://...",      -> trang/API bất kỳ không chặn truy cập tự động
+#               "price": "$.data.last" hoặc regex có 1 nhóm (...),
+#               "pct" / "change" / "prev": (tuỳ chọn) cách lấy % thay đổi / mức thay đổi / giá đóng cửa trước}
+QUOTE_SRC_NAMES = {"yahoo": "Yahoo Finance", "cnbc": "CNBC", "tradingview": "TradingView", "url": "URL tuỳ chỉnh"}
+
+def parse_num(s):
+    """'1,234.56' / '1.234,56' / '+0,06%' / '−12.3' -> float"""
+    if isinstance(s, (int, float)):
+        return float(s)
+    t = re.sub(r"[%+\s\u00a0]", "", str(s)).replace("\u2212", "-")
+    t = re.sub(r"[^0-9,.\-]", "", t)
+    if "," in t and "." in t:
+        t = t.replace(".", "").replace(",", ".") if t.rfind(",") > t.rfind(".") else t.replace(",", "")
+    elif "," in t:
+        parts = t.split(",")
+        t = t.replace(",", "") if len(parts) > 2 or len(parts[-1]) == 3 else t.replace(",", ".")
+    elif t.count(".") > 1:
+        t = t.replace(".", "")
+    if t in ("", "-"):
+        raise ValueError(f"không đọc được số từ '{s}'")
+    return float(t)
+
+def extract(text, js, pat):
+    """pat bắt đầu bằng '$' = đường dẫn JSON ($.a.b[0].c); còn lại = regex (lấy nhóm 1 nếu có)."""
+    if pat.startswith("$"):
+        if js is None:
+            raise ValueError("trang không trả JSON, hãy dùng regex")
+        cur = js
+        for key, idx in re.findall(r"\.([^.\[\]]+)|\[(\d+)\]", pat[1:]):
+            cur = cur[int(idx)] if idx else cur[key]
+        return cur
+    m = re.search(pat, text, re.S)
+    if not m:
+        raise ValueError(f"regex không khớp: {pat[:60]}")
+    return m.group(1) if m.groups() else m.group(0)
+
+def _q_yahoo(code):
+    import yfinance as yf
+    h = yf.Ticker(code).history(period="5d", interval="1d")
+    closes = h["Close"].dropna() if "Close" in h and not h.empty else []
     if len(closes) < 2:
+        raise RuntimeError("không có dữ liệu")
+    return float(closes.iloc[-1]), float(closes.iloc[-2]), str(closes.index[-1])[:10]
+
+def _q_cnbc_many(codes):
+    import requests
+    r = requests.get("https://quote.cnbc.com/quote-html-webservice/restQuote/symbolType/symbol",
+                     params={"symbols": "|".join(codes), "requestMethod": "itv", "noform": 1, "partnerId": 2,
+                             "fund": 1, "exthrs": 1, "output": "json"}, headers=_UA, timeout=TIMEOUT)
+    qs = r.json()["FormattedQuoteResult"]["FormattedQuote"]
+    out = {}
+    for q in (qs if isinstance(qs, list) else [qs]):
+        try:
+            last = parse_num(q["last"])
+            # previous_day_closing của CNBC bằng giá hiện tại sau giờ đóng cửa -> ưu tiên "change"
+            prev = last - parse_num(q["change"]) if q.get("change") not in (None, "", "UNCH") else (
+                last if q.get("change") == "UNCH" else parse_num(q["previous_day_closing"]))
+            d = str(q.get("last_time", ""))[:10] or None
+            out[q.get("symbol")] = (last, prev, d)
+        except Exception:  # noqa
+            pass
+    return out
+
+def _q_tradingview(code):
+    """TradingView, mã dạng SÀN:MÃ (FX_IDC:USDVND, SP:SPX, TVC:GOLD, HOSE:FPT). Tra mã: tradingview.com/symbols/..."""
+    import requests
+    if ":" not in code:
+        raise RuntimeError(f"mã TradingView cần dạng SÀN:MÃ (vd FX_IDC:{code.upper()}), không phải '{code}'")
+    r = requests.get("https://scanner.tradingview.com/symbol", params={"symbol": code, "fields": "close,change_abs"},
+                     headers=_UA, timeout=TIMEOUT)
+    j = r.json()
+    if r.status_code >= 400 or j.get("close") is None:
+        raise RuntimeError(f"TradingView không có mã {code}" + (f" ({j.get('code')})" if j.get("code") else ""))
+    last = float(j["close"])
+    return last, last - float(j.get("change_abs") or 0), None
+
+def _q_url(spec):
+    import requests
+    r = requests.get(spec["url"], headers={**_UA, **(spec.get("headers") or {})}, timeout=spec.get("timeout", 20))
+    if r.status_code >= 400:
+        raise RuntimeError(f"HTTP {r.status_code}" + (" – trang chặn truy cập tự động" if r.status_code in (401, 403, 429) else ""))
+    try:
+        js = r.json()
+    except Exception:  # noqa
+        js = None
+    if not spec.get("price"):
+        raise RuntimeError("chưa khai báo cách lấy giá (price)")
+    last = parse_num(extract(r.text, js, spec["price"]))
+    prev = None
+    if spec.get("prev"):
+        prev = parse_num(extract(r.text, js, spec["prev"]))
+    elif spec.get("change"):
+        prev = last - parse_num(extract(r.text, js, spec["change"]))
+    elif spec.get("pct"):
+        prev = last / (1 + parse_num(extract(r.text, js, spec["pct"])) / 100)
+    return last, prev, None
+
+def quotes(cfg):
+    """Trả về {label: {value, change, pct}}; mỗi mã lấy theo nguồn riêng của nó."""
+    default = cfg.get("provider", "yahoo")
+    rows = []
+    for label, spec in (cfg.get("symbols") or {}).items():
+        spec = {"src": default, "code": spec} if isinstance(spec, str) else dict(spec)
+        spec.setdefault("src", "url" if spec.get("url") else default)
+        rows.append((label, spec))
+    cnbc_codes = [s["code"] for _, s in rows if s["src"] == "cnbc" and s.get("code")]
+    cn, warn = {}, []
+    if cnbc_codes:
+        try:
+            cn = _q_cnbc_many(cnbc_codes)
+        except Exception as e:  # noqa
+            warn.append(f"CNBC: {type(e).__name__}: {str(e)[:80]}")
+    out, used, dates = {}, set(), []
+    for label, s in rows:
+        src = s["src"]
+        try:
+            if src == "yahoo":
+                last, prev, d = _q_yahoo(s["code"])
+            elif src == "cnbc":
+                if s.get("code") not in cn:
+                    raise RuntimeError(f"CNBC không có mã {s.get('code')}")
+                last, prev, d = cn[s["code"]]
+            elif src == "tradingview":
+                last, prev, d = _q_tradingview(s["code"])
+            elif src == "url":
+                last, prev, d = _q_url(s)
+            else:
+                raise RuntimeError(f"nguồn '{src}' không hỗ trợ")
+            if math.isnan(last):
+                raise RuntimeError("giá trống")
+            q = {"label": label, "value": round(last, 4 if abs(last) < 10 else 2)}
+            if prev:
+                q.update(change=round(last - prev, 4 if abs(last) < 10 else 2), pct=round((last / prev - 1) * 100, 2))
+            out[label] = q
+            used.add(QUOTE_SRC_NAMES.get(src, src) if src != "url" else (re.sub(r"^www\.", "", s["url"].split("/")[2]) if "//" in s["url"] else "URL"))
+            if d:
+                dates.append(d)
+        except Exception as e:  # noqa
+            warn.append(f"{label} ({QUOTE_SRC_NAMES.get(src, src)}): {str(e)[:100]}")
+    if not out:
+        raise RuntimeError("không mã nào có dữ liệu; " + "; ".join(warn))
+    out["_src"] = " + ".join(sorted(used))
+    out["_as_of"] = max(dates) if dates else None
+    if warn:
+        out["_warn"] = warn
+    return out
+
+# ----------------------------------------------------------------- Chỉ số VN: nhiều nguồn, thử lần lượt
+INDEX_LABELS = {"VNINDEX": "VN-Index", "VN30": "VN30", "HNXINDEX": "HNX-Index", "HNX30": "HNX30",
+                "VN100": "VN100", "VNMIDCAP": "VNMidcap", "VNSMALLCAP": "VNSmallcap"}
+
+def _bar_date(t):
+    """Timestamp -> ngày theo giờ Việt Nam (đúng cả khi nguồn dùng 00:00 UTC hay 00:00 giờ VN)."""
+    return dt.datetime.fromtimestamp(int(t), VN_TZ).date().isoformat()
+
+def _bars(dates, c, h=None, l=None, v=None):
+    out = {}
+    for i, d in enumerate(dates):
+        if i >= len(c) or c[i] is None:
+            continue
+        cl = float(c[i])
+        out[d] = {"date": d, "c": cl,
+                  "h": float(h[i]) if h and i < len(h) and h[i] is not None else cl,
+                  "l": float(l[i]) if l and i < len(l) and l[i] is not None else cl,
+                  "v": float(v[i]) if v and i < len(v) and v[i] is not None else None}
+    bars = [out[k] for k in sorted(out)]
+    if len(bars) < 2:
         raise RuntimeError("ít hơn 2 phiên")
-    dates = [dt.datetime.fromtimestamp(int(t)).strftime("%d.%m") for t in ts]
-    last, prev = closes[-1], closes[-2]
-    return {"index": {"label": label, "value": round(last, 2),
-                      "change": round(last - prev, 2), "pct": round((last / prev - 1) * 100, 2)},
-            "history": [{"d": d, "v": round(v, 2)} for d, v in zip(dates, closes)],
-            "date": dates[-1], "volume": float(vols[-1]) if vols else None}
+    return bars
 
 def _snip(r):
     return r.text[:120].replace("\n", " ")
 
-def idx_tcbs(sym, days, frm, to):
+def idx_tcbs(sym, frm, to):
     import requests
     r = requests.get("https://apipubaws.tcbs.com.vn/stock-insight/v2/stock/bars-long-term",
                      params={"ticker": sym, "type": "index", "resolution": "D", "from": frm, "to": to},
                      headers=_UA, timeout=TIMEOUT)
-    j = r.json()
-    rows = j.get("data") or []
+    rows = r.json().get("data") or []
     if not rows:
         raise RuntimeError("TCBS trống: " + _snip(r))
-    ts = [int(dt.datetime.fromisoformat(x["tradingDate"][:19]).timestamp()) for x in rows]
-    return _pack(ts, [x["close"] for x in rows], [x.get("volume") for x in rows], days, sym)
+    return _bars([x["tradingDate"][:10] for x in rows], [x["close"] for x in rows],
+                 [x.get("high") for x in rows], [x.get("low") for x in rows], [x.get("volume") for x in rows])
 
-def idx_vietcap(sym, days, frm, to):
+def idx_vietcap(sym, frm, to):
     import requests
     r = requests.post("https://trading.vietcap.com.vn/api/chart/OHLCChart/gap-chart",
                       json={"timeFrame": "ONE_DAY", "symbols": [sym], "from": frm, "to": to},
@@ -101,9 +260,9 @@ def idx_vietcap(sym, days, frm, to):
     d = j[0] if isinstance(j, list) else j
     if not d.get("c"):
         raise RuntimeError("Vietcap trống: " + _snip(r))
-    return _pack(d["t"], d["c"], d.get("v"), days, sym)
+    return _bars([_bar_date(t) for t in d["t"]], d["c"], d.get("h"), d.get("l"), d.get("v"))
 
-def idx_ssi(sym, days, frm, to):
+def idx_ssi(sym, frm, to):
     import requests
     r = requests.get("https://iboard-api.ssi.com.vn/statistics/charts/history",
                      params={"resolution": "1D", "symbol": sym, "from": frm, "to": to},
@@ -112,9 +271,9 @@ def idx_ssi(sym, days, frm, to):
     d = j.get("data", j)
     if not d.get("c"):
         raise RuntimeError("SSI trống: " + _snip(r))
-    return _pack(d["t"], d["c"], d.get("v"), days, sym)
+    return _bars([_bar_date(t) for t in d["t"]], d["c"], d.get("h"), d.get("l"), d.get("v"))
 
-def idx_vndirect(sym, days, frm, to):
+def idx_vndirect(sym, frm, to):
     import requests
     r = requests.get("https://dchart-api.vndirect.com.vn/dchart/history",
                      params={"resolution": "D", "symbol": sym, "from": frm, "to": to},
@@ -122,115 +281,262 @@ def idx_vndirect(sym, days, frm, to):
     j = r.json()
     if not j.get("c"):
         raise RuntimeError("VNDirect trống: " + _snip(r))
-    return _pack(j["t"], j["c"], j.get("v"), days, sym)
+    return _bars([_bar_date(t) for t in j["t"]], j["c"], j.get("h"), j.get("l"), j.get("v"))
 
-INDEX_SOURCES = {"tcbs": idx_tcbs, "vietcap": idx_vietcap, "ssi": idx_ssi, "vndirect": idx_vndirect}
+INDEX_SOURCES = {"ssi": idx_ssi, "vndirect": idx_vndirect, "tcbs": idx_tcbs, "vietcap": idx_vietcap}
+SOURCE_NAMES = {"ssi": "SSI iBoard", "vndirect": "VNDirect", "tcbs": "TCBS", "vietcap": "Vietcap",
+                "previous": "lần cập nhật trước", "manual": "nhập tay",
+                "sjc": "SJC", "btmc": "Bảo Tín Minh Châu", "pnj": "PNJ"}
+
+def _quote(sym, bars):
+    last, prev = bars[-1]["c"], bars[-2]["c"]
+    return {"label": INDEX_LABELS.get(sym.upper(), sym), "value": round(last, 2),
+            "change": round(last - prev, 2), "pct": round((last / prev - 1) * 100, 2)}
+
+def _assemble_index(cfg, fetch, src_name):
+    """fetch(sym) -> (tên nguồn, bars). Gom chỉ số chính + chỉ số phụ (cfg["extra"])."""
+    sym = cfg.get("symbol", "VNINDEX")
+    days = cfg.get("history_days", 6)
+    look = max(days, cfg.get("lookback", 20))
+    src, bars = fetch(sym)
+    extra, warn = [], []
+    for s in cfg.get("extra", []):
+        try:
+            _, b = fetch(s)
+            q = _quote(s, b)
+            if b[-1]["date"] != bars[-1]["date"]:
+                q["date"] = b[-1]["date"]
+            extra.append(q)
+        except Exception as e:  # noqa
+            warn.append(f"{s}: {str(e)[:80]}")
+    res = {"index": _quote(sym, bars),
+           "history": [{"d": ddmm(b["date"]), "v": round(b["c"], 2)} for b in bars[-days:]],
+           "bars": [{k: (round(v, 2) if isinstance(v, float) and k != "v" else v) for k, v in b.items()} for b in bars[-look:]],
+           "date": bars[-1]["date"], "volume": bars[-1]["v"], "extra": extra,
+           "_src": src_name(src), "_as_of": bars[-1]["date"]}
+    if warn:
+        res["_warn"] = warn
+    return res
 
 def vn_index_auto(cfg):
     """Thử lần lượt các nguồn trong cfg["order"]; nguồn nào trả dữ liệu thì dùng."""
-    import time
-    sym = cfg.get("symbol", "VNINDEX")
-    days = cfg.get("history_days", 6)
+    look = max(cfg.get("history_days", 6), cfg.get("lookback", 20))
     now = int(time.time())
-    frm = now - 86400 * (days * 2 + 5)
-    errs = []
-    for name in cfg.get("order", list(INDEX_SOURCES)):
-        try:
-            res = INDEX_SOURCES[name](sym, days, frm, now)
-            res["index"]["label"] = "VN-Index" if sym == "VNINDEX" else sym
-            res["source"] = name
-            return res
-        except Exception as e:  # noqa
-            errs.append(f"{name}: {type(e).__name__}: {str(e)[:100]}")
-    raise RuntimeError(" | ".join(errs))
+    frm = now - 86400 * (look * 2 + 10)
+    order = cfg.get("order") or list(INDEX_SOURCES)
+
+    def fetch(sym):
+        errs = []
+        for name in order:
+            if name not in INDEX_SOURCES:
+                errs.append(f"{name}: không có nguồn này"); continue
+            try:
+                return name, INDEX_SOURCES[name](sym, frm, now)
+            except Exception as e:  # noqa
+                errs.append(f"{name}: {type(e).__name__}: {str(e)[:100]}")
+        raise RuntimeError(" | ".join(errs))
+    return _assemble_index(cfg, fetch, lambda s: SOURCE_NAMES.get(s, s))
+
+def vnstock_index(cfg):
+    """Tùy chọn: gói vnstock (đã rời PyPI, cài theo hướng dẫn vnstock.vn)."""
+    from vnstock import Vnstock
+    look = max(cfg.get("history_days", 6), cfg.get("lookback", 20))
+    end = dt.date.today()
+    start = end - dt.timedelta(days=look * 2 + 10)
+
+    def fetch(sym):
+        st = Vnstock().stock(symbol=sym, source=cfg.get("source", "VCI"))
+        df = st.quote.history(start=str(start), end=str(end), interval="1D").rename(columns=str.lower)
+        col = lambda k: df[k].astype(float).tolist() if k in df else None  # noqa
+        return "vnstock", _bars([str(x)[:10] for x in df["time"]], col("close"), col("high"), col("low"), col("volume"))
+    return _assemble_index(cfg, fetch, lambda s: f"vnstock ({cfg.get('source', 'VCI')})")
 
 # ----------------------------------------------------------------- Khối ngoại
+def previous_data():
+    """Dữ liệu đang nhúng trong index.html (lần cập nhật trước)."""
+    try:
+        with open(os.path.join(HERE, "index.html"), encoding="utf-8") as f:
+            m = re.search(r'<script id="market-data" type="application/json">(.*?)</script>', f.read(), re.S)
+        return json.loads(m.group(1).replace("<\\/", "</")) if m else {}
+    except Exception:  # noqa
+        return {}
+
 def foreign_manual(cfg):
-    """Nhập tay trong manual_macro.json (mục "foreign") khi không có API miễn phí ổn định."""
-    m = load(cfg.get("file", "manual_macro.json")).get("foreign")
+    """Nhập tay trong manual_macro.json (mục "foreign"); nên ghi "as_of": "YYYY-MM-DD"."""
+    m = load("manual_macro.json").get("foreign")
     if not m:
         raise RuntimeError("chưa có mục 'foreign' trong manual_macro.json")
-    return m
+    return {**no_comments(m), "_src": "nhập tay"}
+
+def foreign_previous(cfg):
+    fo = (previous_data().get("vn_market") or {}).get("foreign")
+    src = (fo or {}).get("src") or ""
+    if not fo or fo.get("total") is None or not fo.get("as_of") or "nhập tay" in src:
+        raise RuntimeError("lần trước không có số khối ngoại tự động")
+    if not src.startswith("lần cập nhật trước"):
+        src = f"lần cập nhật trước ({src})" if src else "lần cập nhật trước"
+    return {**{k: v for k, v in fo.items() if k not in ("src", "stale")}, "_src": src}
+
+def _board(exchanges):
+    import requests
+    rows = []
+    for ex in exchanges:
+        r = requests.get(f"https://iboard-query.ssi.com.vn/stock/exchange/{ex}", headers=_UA, timeout=TIMEOUT)
+        rows += r.json().get("data") or []
+    if not rows:
+        raise RuntimeError("SSI trả bảng giá trống")
+    dates = sorted({str(x.get("tradingDate")) for x in rows if x.get("tradingDate")})
+    if dates:
+        rows = [x for x in rows if str(x.get("tradingDate")) == dates[-1]]
+    d = dates[-1] if dates else ""
+    as_of = f"{d[:4]}-{d[4:6]}-{d[6:8]}" if re.fullmatch(r"\d{8}", d) else None
+    return rows, as_of
+
+def _num(x, k):
+    try:
+        return float(x.get(k) or 0)
+    except (TypeError, ValueError):
+        return 0.0
 
 def foreign_ssi(cfg):
-    """Thử lấy bảng giá HOSE từ SSI iBoard và tìm cột giá trị ròng khối ngoại (tên trường có thể đổi)."""
-    import requests
+    """Bảng giá SSI iBoard: giá trị mua/bán khối ngoại từng mã, độ rộng, giá trị khớp lệnh."""
     top = cfg.get("top", 3)
-    r = requests.get("https://iboard-query.ssi.com.vn/stock/exchange/hose", headers=_UA, timeout=TIMEOUT)
-    rows = r.json().get("data") or []
-    if not rows:
-        raise RuntimeError("SSI trống: " + _snip(r))
-    keys = rows[0].keys()
-    buy_k = next((k for k in keys if k.lower() in ("fbvalue", "fbval", "foreignbuyvalue")), None)
-    sell_k = next((k for k in keys if k.lower() in ("fsvalue", "fsval", "foreignsellvalue")), None)
+    exs = cfg.get("exchanges") or ["hose"]
+    rows, as_of = _board(exs)
+    keys = {k.lower(): k for k in rows[0].keys()}
+    buy_k = next((keys[k] for k in ("buyforeignvalue", "fbvalue", "foreignbuyvalue") if k in keys), None)
+    sell_k = next((keys[k] for k in ("sellforeignvalue", "fsvalue", "foreignsellvalue") if k in keys), None)
     if not (buy_k and sell_k):
-        raise RuntimeError("không thấy cột khối ngoại; các cột: " + ", ".join(list(keys)[:30]))
-    data = [(x.get("ss") or x.get("symbol"), (float(x[buy_k] or 0) - float(x[sell_k] or 0)) / 1e9) for x in rows]
+        raise RuntimeError("không thấy cột khối ngoại; các cột: " + ", ".join(list(keys.values())[:40]))
+    gross = sum(_num(x, buy_k) + _num(x, sell_k) for x in rows)
+    if gross == 0:
+        raise RuntimeError("SSI chưa có giao dịch khối ngoại trong phiên (trước giờ mở cửa?)")
+    data = [(x.get("stockSymbol") or x.get("ss") or x.get("symbol"), (_num(x, buy_k) - _num(x, sell_k)) / 1e9) for x in rows]
     data.sort(key=lambda x: x[1])
-    return {"sell": [{"code": c, "value": round(v, 0)} for c, v in data[:top]],
-            "buy": [{"code": c, "value": round(v, 0)} for c, v in data[::-1][:top]],
-            "total": round(sum(v for _, v in data), 0)}
-
-def foreign_auto(cfg):
-    errs = []
-    for name in cfg.get("order", ["ssi", "manual"]):
-        fn = {"ssi": foreign_ssi, "manual": foreign_manual}[name]
-        try:
-            return fn(cfg)
-        except Exception as e:  # noqa
-            errs.append(f"{name}: {str(e)[:120]}")
-    raise RuntimeError(" | ".join(errs))
-
-# ----------------------------------------------------------------- vnstock (tùy chọn; gói đã rời PyPI, cài theo hướng dẫn của vnstock.vn)
-def vnstock_index(cfg):
-    from vnstock import Vnstock
-    days = cfg.get("history_days", 6)
-    end = dt.date.today()
-    start = end - dt.timedelta(days=days * 2 + 3)
-    st = Vnstock().stock(symbol="VNINDEX", source=cfg.get("source", "VCI"))
-    df = st.quote.history(start=str(start), end=str(end), interval="1D").tail(days)
-    df = df.rename(columns=str.lower)
-    closes = df["close"].astype(float).tolist()
-    dates = [dt.datetime.fromisoformat(str(x)[:10]).strftime("%d.%m") for x in df["time"]]
-    last, prev = closes[-1], closes[-2]
-    vol_val = None
-    if "volume" in df:
-        vol_val = float(df["volume"].iloc[-1])
-    return {
-        "index": {"label": "VN-Index", "value": round(last, 2),
-                  "change": round(last - prev, 2), "pct": round((last / prev - 1) * 100, 2)},
-        "history": [{"d": d, "v": round(v, 2)} for d, v in zip(dates, closes)],
-        "date": dates[-1],
-        "volume": vol_val,
-    }
+    stocks = [x for x in rows if x.get("stockType") in (None, "s")]
+    res = {"total": round(sum(v for _, v in data), 1),
+           "buy": [{"code": c, "value": round(v, 1)} for c, v in data[::-1] if v > 0][:top],
+           "sell": [{"code": c, "value": round(v, 1)} for c, v in data if v < 0][:top],
+           "as_of": as_of, "scope": "+".join(e.upper() for e in exs),
+           "breadth": {"up": sum(1 for x in stocks if _num(x, "priceChange") > 0),
+                       "down": sum(1 for x in stocks if _num(x, "priceChange") < 0),
+                       "flat": sum(1 for x in stocks if _num(x, "priceChange") == 0)},
+           "value": round(sum(_num(x, "nmTotalTradedValue") for x in rows) / 1e9, 0),
+           "_src": "SSI iBoard"}
+    return res
 
 def vnstock_foreign(cfg):
-    """Top mua/bán ròng khối ngoại. API thay đổi theo phiên bản vnstock,
-    nên bọc kỹ; nếu không có thì để trống và ghi chú."""
+    """Top mua/bán ròng khối ngoại qua vnstock (API thay đổi theo phiên bản)."""
     from vnstock import Vnstock
     top = cfg.get("top", 3)
     tr = Vnstock().stock(symbol="VNINDEX", source=cfg.get("source", "VCI")).trading
-    # vnstock >=3.x: trading.foreign_trade() hoặc screener; thử lần lượt
     for name in ("foreign_trade", "price_board"):
         fn = getattr(tr, name, None)
         if not fn:
             continue
         try:
             df = fn()
-        except Exception:
+        except Exception:  # noqa
             continue
         cols = [c for c in df.columns if "foreign" in str(c).lower() and "net" in str(c).lower()]
         if not cols:
             continue
-        col = cols[0]
-        df = df[[c for c in df.columns if str(c).lower() in ("symbol", "ticker")][0:1] + [col]]
+        df = df[[c for c in df.columns if str(c).lower() in ("symbol", "ticker")][0:1] + [cols[0]]]
         df.columns = ["code", "value"]
-        df["value"] = df["value"].astype(float) / 1e9  # -> tỷ đồng
+        df["value"] = df["value"].astype(float) / 1e9
         df = df.sort_values("value")
-        sell = [{"code": r.code, "value": round(r.value, 0)} for r in df.head(top).itertuples()]
-        buy = [{"code": r.code, "value": round(r.value, 0)} for r in df.tail(top)[::-1].itertuples()]
-        return {"buy": buy, "sell": sell, "total": round(float(df["value"].sum()), 0)}
-    raise RuntimeError("phiên bản vnstock này không có dữ liệu khối ngoại; đổi provider hoặc nhập tay")
+        return {"sell": [{"code": r.code, "value": round(r.value, 1)} for r in df.head(top).itertuples() if r.value < 0],
+                "buy": [{"code": r.code, "value": round(r.value, 1)} for r in df.tail(top)[::-1].itertuples() if r.value > 0],
+                "total": round(float(df["value"].sum()), 1), "as_of": now_vn().date().isoformat(), "_src": "vnstock"}
+    raise RuntimeError("phiên bản vnstock này không có dữ liệu khối ngoại")
+
+FOREIGN_SOURCES = {"ssi": foreign_ssi, "previous": foreign_previous, "manual": foreign_manual}
+
+def foreign_auto(cfg):
+    errs = []
+    for name in cfg.get("order") or ["ssi", "previous", "manual"]:
+        fn = FOREIGN_SOURCES.get(name)
+        if not fn:
+            errs.append(f"{name}: không có nguồn này"); continue
+        try:
+            res = fn(cfg)
+            if errs:
+                res["_warn"] = errs
+            return res
+        except Exception as e:  # noqa
+            errs.append(f"{name}: {str(e)[:120]}")
+    raise RuntimeError(" | ".join(errs))
+
+# ----------------------------------------------------------------- Lọc cổ phiếu: chuỗi tăng liên tiếp + % ngày/tuần/tháng của rổ VN30
+def stocks_tradingview(cfg):
+    """TradingView scanner: toàn bộ cổ phiếu một sàn trong 1 lần gọi (giá các phiên trước, % tuần, % tháng, GTGD).
+    Danh sách mã của rổ (VN30) lấy từ SSI iBoard."""
+    import requests
+    n = max(1, min(int(cfg.get("streak_days", 2)), 10))
+    thr = float(cfg.get("streak_pct", 3))
+    min_val = float(cfg.get("min_value_bn", 1))
+    ex = cfg.get("exchange", "HOSE").upper()
+    k = min(n, 2)   # TradingView chỉ trả close[1], close[2]
+    cols = ["name", "close", "Perf.W", "Perf.1M", "Value.Traded"] + [f"close[{i}]" for i in range(1, k + 1)]
+    r = requests.post("https://scanner.tradingview.com/vietnam/scan", headers=_UA, timeout=20, json={
+        "filter": [{"left": "exchange", "operation": "equal", "right": ex},
+                   {"left": "type", "operation": "equal", "right": "stock"}],
+        "columns": cols, "range": [0, 2000], "markets": ["vietnam"]})
+    rows = [dict(zip(cols, x["d"])) for x in (r.json().get("data") or [])]
+    if not rows:
+        raise RuntimeError("TradingView trả danh sách trống: " + _snip(r))
+    stocks, missing = {}, 0
+    for d in rows:
+        closes = [d.get("close")] + [d.get(f"close[{i}]") for i in range(1, k + 1)]
+        if any(c in (None, 0) for c in closes[:2]):
+            continue
+        days = []      # % từng phiên, phiên cũ trước -> hôm nay sau
+        for i in range(k, 0, -1):
+            a, b = closes[i - 1], closes[i]
+            days.append(round((a / b - 1) * 100, 2) if a and b else None)
+        if None in days:
+            missing += 1
+        stocks[d["name"]] = {"code": d["name"], "close": d["close"], "days": days,
+                             "d": days[-1], "w": round(d["Perf.W"], 2) if d.get("Perf.W") is not None else None,
+                             "m": round(d["Perf.1M"], 2) if d.get("Perf.1M") is not None else None,
+                             "value": round((d.get("Value.Traded") or 0) / 1e9, 1)}
+    streak = [x for x in stocks.values()
+              if None not in x["days"] and all(v >= thr for v in x["days"]) and x["value"] >= min_val]
+    if n > 2:   # kiểm tra các phiên cũ hơn bằng lịch sử SSI, chỉ cho số ít mã đã qua vòng 2 phiên
+        now = int(time.time())
+        keep = []
+        for x in streak:
+            try:
+                bars = idx_ssi(x["code"], now - 86400 * (n * 2 + 10), now)
+                c = [b["c"] for b in bars][-(n + 1):]
+                if len(c) < n + 1:
+                    continue
+                x["days"] = [round((c[i] / c[i - 1] - 1) * 100, 2) for i in range(1, n + 1)]
+                if all(v >= thr for v in x["days"]):
+                    keep.append(x)
+            except Exception:  # noqa
+                missing += 1
+        streak = keep
+    streak.sort(key=lambda x: -sum(x["days"]))
+    res = {"exchange": ex, "streak_days": n, "streak_pct": thr, "min_value_bn": min_val,
+           "streak": streak[: int(cfg.get("max_items", 20))], "streak_total": len(streak), "_src": "TradingView"}
+    warn = []
+    if missing:
+        warn.append(f"{missing} mã thiếu dữ liệu giá các phiên trước, đã bỏ qua")
+    grp = cfg.get("group", "VN30")
+    if grp:
+        try:
+            g = requests.get(f"https://iboard-query.ssi.com.vn/stock/group/{grp}", headers=_UA, timeout=TIMEOUT).json()
+            codes = [x.get("stockSymbol") for x in g.get("data") or []]
+        except Exception as e:  # noqa
+            codes = [x["code"] for x in ((previous_data().get("stocks") or {}).get("group") or [])]
+            warn.append(f"danh sách {grp} từ SSI lỗi ({type(e).__name__}), dùng danh sách lần trước")
+        res["group_name"] = grp
+        res["group"] = sorted((stocks[c] for c in codes if c in stocks), key=lambda x: -(x["d"] or 0))
+        res["_src"] = f"TradingView + SSI (rổ {grp})"
+    if warn:
+        res["_warn"] = warn
+    return res
 
 # ----------------------------------------------------------------- Tỷ giá, vàng
 def vietcombank_fx(cfg):
@@ -240,7 +546,7 @@ def vietcombank_fx(cfg):
     for e in root.iter("Exrate"):
         if e.get("CurrencyCode") == "USD":
             return {"usd_buy": float(e.get("Buy").replace(",", "")),
-                    "usd_sell": float(e.get("Sell").replace(",", ""))}
+                    "usd_sell": float(e.get("Sell").replace(",", "")), "_src": "Vietcombank"}
     raise RuntimeError("không thấy USD trong XML")
 
 def _gold_sjc_api():
@@ -272,7 +578,7 @@ def _gold_pnj():
     m = re.search(r"SJC.{0,400}?(\d{3}[.,]\d{3})[^\d]{1,80}(\d{3}[.,]\d{3})", r.text, re.S)
     if not m:
         raise RuntimeError("PNJ không parse được")
-    f = lambda x: float(x.replace(".", "").replace(",", "")) / 1000   # 140.000 (nghìn đ/chỉ) -> triệu/lượng
+    f = lambda x: float(x.replace(".", "").replace(",", "")) / 1000   # noqa  140.000 (nghìn đ/chỉ) -> triệu/lượng
     return {"buy": f(m.group(1)), "sell": f(m.group(2)), "src": "PNJ"}
 
 def _gold_manual():
@@ -286,16 +592,18 @@ GOLD_SOURCES = {"sjc": _gold_sjc_api, "btmc": _gold_btmc, "pnj": _gold_pnj, "man
 def sjc_gold(cfg):
     """Giá vàng SJC 1 lượng (triệu đồng). Thử lần lượt theo cfg["order"]."""
     errs = []
-    for name in cfg.get("order", ["sjc", "btmc", "pnj", "manual"]):
+    for name in cfg.get("order") or ["btmc", "sjc", "pnj", "manual"]:
         try:
-            return GOLD_SOURCES[name]()
+            res = GOLD_SOURCES[name]()
+            res["_src"] = res["src"]
+            return res
         except Exception as e:  # noqa
             errs.append(f"{name}: {type(e).__name__}")
     raise RuntimeError("; ".join(errs))
 
 # ----------------------------------------------------------------- FRED (API key tùy chọn → CSV → nhập tay)
 def fred_series(cfg):
-    import requests, os
+    import requests
     errs = []
     key = cfg.get("api_key") or os.environ.get("FRED_API_KEY")
     start = (dt.date.today() - dt.timedelta(days=cfg.get("days", 90))).isoformat()
@@ -321,96 +629,226 @@ def fred_series(cfg):
     if len(rows) >= 2:
         (d1, v1), (d0, v0) = rows[-1], rows[-2]
         return {"label": cfg.get("label", cfg["series"]), "value": v1, "decimals": 0,
-                "pct": round((v1 / v0 - 1) * 100, 2), "sub": d1}
+                "pct": round((v1 / v0 - 1) * 100, 2), "sub": d1, "_src": "FRED", "_as_of": d1}
     m = load("manual_macro.json").get("us_m2")
     if m:
-        return {"label": cfg.get("label", cfg["series"]), "decimals": 0, **m}
+        return {"label": cfg.get("label", cfg["series"]), "decimals": 0, **no_comments(m),
+                "_src": "nhập tay", "_warn": errs}
     raise RuntimeError("; ".join(errs) + "; chưa có mục us_m2 trong manual_macro.json")
 
 # ----------------------------------------------------------------- RSS
 def rss_news(cfg):
     import feedparser
-    items = []
-    for feed in cfg["feeds"]:
+    items, warn = [], []
+    for feed in cfg.get("feeds", []):
+        if not feed.get("url") or feed.get("enabled") is False:
+            continue
         d = feedparser.parse(feed["url"])
+        if not d.entries:
+            warn.append(f"{feed.get('name', feed['url'])}: không đọc được"); continue
         for e in d.entries[: cfg.get("max_per_feed", 3)]:
-            items.append({"title": e.get("title", ""), "url": e.get("link", ""), "source": feed["name"]})
-    return items
+            items.append({"title": e.get("title", ""), "url": e.get("link", ""), "source": feed.get("name", "")})
+    if not items:
+        raise RuntimeError("không feed nào có bài; " + "; ".join(warn))
+    return {"items": items, "_src": ", ".join(f["name"] for f in cfg.get("feeds", []) if f.get("name")), "_warn": warn}
+
+# ----------------------------------------------------------------- Vùng giá & chiến lược
+def _fresh(as_of, max_days):
+    try:
+        return (now_vn().date() - dt.date.fromisoformat(as_of)).days <= max_days
+    except Exception:  # noqa
+        return False
+
+def build_strategy(cfg, manual, vi):
+    """auto: pivot phiên gần nhất + đỉnh/đáy/MA n phiên. Số nhập tay chỉ đè lên khi còn mới."""
+    s, bars = {}, vi.get("bars") or []
+    n = cfg.get("lookback", 20)
+    if len(bars) >= 2:
+        last = bars[-1]
+        H, L, C = last["h"], last["l"], last["c"]
+        P = (H + L + C) / 3
+        look = bars[-n:]
+        lo, hi = min(b["l"] for b in look), max(b["h"] for b in look)
+        ma = sum(b["c"] for b in look) / len(look)
+        s["support"] = f"{fmt_vn(2 * P - H)} (S1) · {fmt_vn(P - (H - L))} (S2) · đáy {len(look)} phiên {fmt_vn(lo)}"
+        s["resistance"] = f"{fmt_vn(2 * P - L)} (R1) · {fmt_vn(P + (H - L))} (R2) · đỉnh {len(look)} phiên {fmt_vn(hi)}"
+        s["trend"] = f"Đóng cửa {'trên' if C >= ma else 'dưới'} MA{len(look)} ({fmt_vn(ma)})"
+        s["method"] = f"Tự tính từ VN-Index phiên {ddmm(last['date'])}: pivot (S/R), đỉnh/đáy và MA {len(look)} phiên."
+    mst = manual.get("strategy") or {}
+    as_of = mst.get("as_of")
+    fresh = _fresh(as_of, cfg.get("manual_max_age_days", 7))
+    use_manual = cfg.get("provider") == "manual" or fresh
+    if use_manual:
+        for k in ("support", "resistance", "sectors", "risk"):
+            if mst.get(k):
+                s[k] = mst[k]
+        if any(mst.get(k) for k in ("support", "resistance")):
+            s["method"] = f"Hỗ trợ/kháng cự nhập tay ngày {ddmm(as_of) or '?'}" + ("" if fresh else " – có thể đã cũ")
+    ev = mst.get("events")
+    today = now_vn().date().isoformat()
+    if isinstance(ev, list):
+        s["events"] = [e for e in ev if isinstance(e, dict) and str(e.get("date", "")) >= today][:4]
+    elif isinstance(ev, str) and ev and use_manual:
+        s["events"] = ev
+    s["_src"] = "nhập tay" if (use_manual and "nhập tay" in s.get("method", "")) else "tự tính"
+    s["_stale"] = use_manual and not fresh
+    return s
 
 # ----------------------------------------------------------------- Nhận định: theo quy tắc, không cần LLM
-def rules_takeaways(data):
+def rules_takeaways(data, alert=3):
     t = []
     m = data.get("vn_market", {})
     idx = m.get("index")
     if idx:
-        d = "tăng" if idx["change"] > 0 else "giảm"
-        t.append({"title": f"VN-Index {d} {abs(idx['pct']):.2f}%.",
-                  "body": f"Đóng cửa {fmt_vn(idx['value'])} điểm, {d} {abs(idx['change']):.2f} điểm so với phiên trước."})
-    sell = m.get("foreign_sell") or []
-    if sell:
-        t.append({"title": "Khối ngoại bán ròng tập trung.",
-                  "body": "Bán ròng mạnh nhất: " + ", ".join(f"{s['code']} ({s['value']:.0f} tỷ)" for s in sell) + "."})
-    w = data.get("world", {}).get("tiles", [])
-    if w:
-        sp = next((x for x in w if "S&P" in x["label"]), w[0])
-        t.append({"title": f"Phố Wall {'tăng' if sp['pct'] > 0 else 'giảm'}.",
-                  "body": f"{sp['label']} {sp['pct']:+.2f}%; theo dõi lợi suất và DXY cho dòng vốn ngoại."})
+        ch = idx["change"]
+        verb = "tăng" if ch > 0 else ("giảm" if ch < 0 else "đi ngang")
+        parts = [f"{'Tạm tính' if m.get('status') == 'intraday' else 'Đóng cửa'} {fmt_vn(idx['value'])} điểm ({sfmt(ch)} điểm)"]
+        parts += [f"{e['label']} {sfmt(e['pct'])}%" for e in m.get("extra", [])]
+        if m.get("value"):
+            parts.append(f"giá trị khớp lệnh HOSE {fmt_vn(m['value'], 0)} tỷ đồng")
+        b = m.get("breadth")
+        if b:
+            parts.append(f"{b['up']} mã tăng / {b['down']} mã giảm")
+        tag = " (tạm tính trong phiên)" if m.get("status") == "intraday" else ""
+        t.append({"title": f"{idx['label']} {verb} {fmt_vn(abs(idx['pct']))}%{tag}.",
+                  "body": "; ".join(parts) + "."})
+    fo = m.get("foreign")
+    if fo and not fo.get("stale") and fo.get("total") is not None:
+        net = fo["total"]
+        body = []
+        if fo.get("buy"):
+            body.append("mua ròng mạnh " + ", ".join(f"{x['code']} ({sfmt(x['value'], 0)})" for x in fo["buy"]))
+        if fo.get("sell"):
+            body.append("bán ròng mạnh " + ", ".join(f"{x['code']} ({sfmt(x['value'], 0)})" for x in fo["sell"]))
+        t.append({"title": f"Khối ngoại {'mua' if net >= 0 else 'bán'} ròng {fmt_vn(abs(net), 0)} tỷ đồng ({fo.get('scope', 'HOSE')}).",
+                  "body": ("; ".join(body) + " (tỷ đồng).")[:1].upper() + ("; ".join(body) + " (tỷ đồng).")[1:] if body else ""})
+    else:
+        st = data.get("strategy") or {}
+        if st.get("support") and st.get("resistance"):
+            t.append({"title": "Vùng giá cần theo dõi.",
+                      "body": f"Hỗ trợ {st['support']}; kháng cự {st['resistance']}." + (f" {st['trend']}." if st.get("trend") else "")})
+    us = data.get("world", {}).get("tiles", [])
+    if us:
+        signs = {(x["pct"] > 0) - (x["pct"] < 0) for x in us}
+        head = ("Phố Wall tăng đồng loạt" if signs == {1} else "Phố Wall giảm đồng loạt" if signs == {-1}
+                else "Phố Wall đi ngang" if signs == {0} else "Phố Wall trái chiều")
+        body = ", ".join(f"{x['label']} {sfmt(x['pct'])}%" for x in us)
+        movers = [x for x in data.get("world", {}).get("rows", []) + data.get("commodities", {}).get("tiles", [])
+                  + data.get("commodities", {}).get("rows", []) if x.get("pct") is not None and abs(x["pct"]) >= alert]
+        movers.sort(key=lambda x: -abs(x["pct"]))
+        if movers:
+            body += f". Biến động mạnh (≥{fmt_vn(alert, 0)}%): " + ", ".join(f"{x['label']} {sfmt(x['pct'])}%" for x in movers[:4])
+        t.append({"title": head + ".", "body": body + "."})
     return t[:3]
 
-def claude_takeaways(data):
-    """Tùy chọn: gọi Claude Haiku một lần/ngày để viết 3 nhận định. Chỉ chạy khi có ANTHROPIC_API_KEY."""
+def claude_takeaways(data, alert=3):
+    """Tùy chọn: gọi Claude Haiku để viết 3 nhận định. Chỉ chạy khi có ANTHROPIC_API_KEY."""
     import anthropic
     client = anthropic.Anthropic()
-    slim = {k: data[k] for k in ("world", "commodities", "vn_market", "vn_macro") if k in data}
+    slim = {k: data[k] for k in ("world", "commodities", "vn_market", "vn_macro", "strategy") if k in data}
+    slim.get("vn_market", {}).pop("bars", None)
     msg = client.messages.create(
         model="claude-haiku-4-5", max_tokens=600,
         messages=[{"role": "user", "content":
             "Dựa trên dữ liệu JSON sau, viết đúng 3 nhận định ngắn cho nhà đầu tư Việt Nam. "
+            "Dùng định dạng số Việt Nam (1.234,56). Bỏ qua số liệu có \"stale\": true. "
             "Trả về JSON thuần: [{\"title\":..., \"body\":...}], không markdown.\n" + json.dumps(slim, ensure_ascii=False)}])
     txt = "".join(b.text for b in msg.content if b.type == "text")
     return json.loads(re.sub(r"```json|```", "", txt).strip())
 
+# ----------------------------------------------------------------- Danh mục khối / provider (trang web dùng để hiện bảng chỉnh nguồn)
 PROVIDERS = {
-    "yahoo": yahoo_quotes,
-    "auto_index": vn_index_auto,
-    "auto_foreign": foreign_auto,
-    "manual_foreign": foreign_manual,
-    "vnstock_index": vnstock_index,
-    "vnstock_foreign": vnstock_foreign,
-    "vietcombank": vietcombank_fx,
-    "sjc": sjc_gold,
-    "rss": rss_news,
-    "fred": fred_series,
+    "quotes": {"yahoo": quotes, "cnbc": quotes, "tradingview": quotes},
+    "fred": {"fred": fred_series},
+    "vn_fx": {"vietcombank": vietcombank_fx},
+    "gold": {"sjc": sjc_gold, "auto": sjc_gold},
+    "vn_index": {"auto": vn_index_auto, "vnstock": vnstock_index},
+    "vn_foreign": {"auto": foreign_auto, "manual": foreign_manual, "vnstock": vnstock_foreign},
+    "news": {"rss": rss_news},
+    "stocks": {"tradingview": stocks_tradingview},
 }
+YAHOO_HINT = ("Mỗi mã chọn nguồn riêng. Yahoo: ^DJI, ^GSPC, GC=F, EURUSD=X (finance.yahoo.com). "
+              "CNBC: .DJI, .SPX, .IXIC, .N225, @GC.1, @LCO.1, EUR= (cnbc.com/quotes). "
+              "TradingView: SÀN:MÃ như FX_IDC:USDVND, SP:SPX, TVC:GOLD, HOSE:FPT (phần sau tradingview.com/symbols/, đổi '-' thành ':'). "
+              "URL: dán link trang/API, 'Giá' = đường dẫn JSON ($.data.price) hoặc regex có 1 nhóm (...); "
+              "'% thay đổi' tuỳ chọn. Trang chặn truy cập tự động (investing.com, marketwatch) không dùng được. "
+              "Thử trước trên máy: python fetch_data.py --test-url URL --price MẪU")
+CATALOG = {
+    "world_indices": {"card": "world", "kind": "quotes", "title": "Chỉ số Mỹ (3 ô lớn)", "providers": ["yahoo", "cnbc", "tradingview"], "hint": YAHOO_HINT},
+    "world_other": {"card": "world", "kind": "quotes", "title": "Chỉ số châu Á, châu Âu", "providers": ["yahoo", "cnbc", "tradingview"], "hint": YAHOO_HINT},
+    "us_rates": {"card": "world", "kind": "quotes", "title": "Lợi suất TPCP Mỹ", "providers": ["yahoo", "cnbc", "tradingview"], "hint": YAHOO_HINT},
+    "us_m2": {"card": "world", "kind": "fred", "title": "Cung tiền M2 Mỹ", "providers": ["fred"],
+              "hint": "Mã series trên fred.stlouisfed.org. Lỗi thì dùng số nhập tay us_m2 trong manual_macro.json."},
+    "commodities": {"card": "commodities", "kind": "quotes", "title": "Hàng hoá (ô lớn)", "providers": ["yahoo", "cnbc", "tradingview"], "hint": YAHOO_HINT},
+    "crypto": {"card": "commodities", "kind": "quotes", "title": "Tiền số", "providers": ["yahoo", "cnbc", "tradingview"], "hint": YAHOO_HINT},
+    "fx_world": {"card": "commodities", "kind": "quotes", "title": "Tỷ giá quốc tế", "providers": ["yahoo", "cnbc", "tradingview"], "hint": YAHOO_HINT},
+    "vn_gold": {"card": "commodities", "kind": "gold", "title": "Vàng SJC trong nước", "providers": ["sjc"],
+                "order_options": ["btmc", "sjc", "pnj", "manual"], "hint": "Thử lần lượt theo thứ tự đã bật."},
+    "vn_fx": {"card": "vn_macro", "kind": "vn_fx", "title": "Tỷ giá USD/VND", "providers": ["vietcombank"]},
+    "vn_macro_manual": {"card": "vn_macro", "kind": "manual", "title": "CPI, GDP, lãi suất", "providers": ["manual"],
+                        "hint": "Không có API ổn định: sửa số trong manual_macro.json."},
+    "vn_index": {"card": "vn_market", "kind": "vn_index", "title": "Chỉ số VN", "providers": ["auto", "vnstock"],
+                 "order_options": ["ssi", "vndirect", "tcbs", "vietcap"],
+                 "hint": "extra: chỉ số phụ, cách nhau dấu phẩy (VN30, HNXINDEX, HNX30, VN100). Nguồn thử lần lượt theo thứ tự đã bật."},
+    "vn_foreign": {"card": "foreign", "kind": "vn_foreign", "title": "Giao dịch khối ngoại", "providers": ["auto", "manual", "vnstock"],
+                   "order_options": ["ssi", "previous", "manual"],
+                   "hint": "exchanges: hose, hnx, upcom. 'Lần cập nhật trước' giữ số phiên gần nhất khi SSI chưa có dữ liệu (ghi rõ ngày)."},
+    "strategy": {"card": "foreign", "kind": "strategy", "title": "Vùng giá & chiến lược", "providers": ["auto", "manual"],
+                 "hint": "auto: tự tính pivot, đỉnh/đáy, MA từ VN-Index; số nhập tay (manual_macro.json → strategy) chỉ dùng khi as_of còn mới hơn manual_max_age_days ngày."},
+    "stocks": {"card": "stocks", "kind": "stocks", "title": "Lọc cổ phiếu", "providers": ["tradingview"],
+               "hint": "Chuỗi tăng: mã tăng ≥ streak_pct % trong streak_days phiên liên tiếp, GTGD phiên gần nhất ≥ min_value_bn tỷ. "
+                       "group: rổ hiển thị % ngày/tuần/tháng (VN30, VN100, VNMID…). exchange: HOSE, HNX, UPCOM."},
+    "takeaways": {"card": "takeaways", "kind": "takeaways", "title": "Nhận định", "providers": ["rules", "claude"],
+                  "hint": "rules: miễn phí, sinh theo quy tắc. claude: cần secret ANTHROPIC_API_KEY trên GitHub."},
+    "news": {"card": "news", "kind": "news", "title": "Tin tức RSS", "providers": ["rss"],
+             "hint": "Thêm/bớt nguồn tin: tên + đường dẫn RSS. Google News: https://news.google.com/rss/search?q=site:bloomberg.com+markets&hl=en"},
+}
+PROVIDER_NAMES = {"yahoo": "Yahoo Finance", "cnbc": "CNBC", "tradingview": "TradingView", "url": "URL tuỳ chỉnh", "fred": "FRED", "vietcombank": "Vietcombank", "rss": "RSS",
+                  "auto": "Tự động (thử theo thứ tự)", "sjc": "Tự động (thử theo thứ tự)", "vnstock": "vnstock",
+                  "manual": "Nhập tay", "rules": "Quy tắc (miễn phí)", "claude": "Claude API"}
+SECRET_KEYS = ("api_key", "key", "token", "secret")
 
-def fmt_vn(n, d=2):
-    s = f"{n:,.{d}f}"
-    return s.replace(",", "X").replace(".", ",").replace("X", ".")
-
-def pct_note(label, q):
-    return f"{label} {q['pct']:+.2f}%".replace(".", ",")
+def public_config(cfg):
+    def strip(o):
+        if isinstance(o, dict):
+            return {k: ("" if k in SECRET_KEYS and v else strip(v)) for k, v in o.items()}
+        return o
+    return strip(cfg)
 
 # ----------------------------------------------------------------- Lắp ráp
 def build(cfg):
-    today = dt.date.today()
-    data = {"meta": {"date": today.strftime("%d.%m.%Y"),
+    alert = cfg.get("alert_pct", 3)
+    data = {"meta": {"date": now_vn().strftime("%d.%m.%Y"),
                      "generated_at": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-                     "author": "Bản tin tự động",
-                     "note": "Dữ liệu sau đóng cửa phiên Việt Nam gần nhất và phiên Mỹ gần nhất",
-                     "sources": [], "alert_pct": cfg.get("alert_pct", 4)},
+                     "author": "Bản tin tự động", "note": "", "sources": [], "alert_pct": alert},
             "summary": ""}
-    used = data["meta"]["sources"]
+    status = {}
+    if "vn_index2" in cfg:   # cấu hình cũ: gộp vào vn_index.extra
+        ex = cfg.setdefault("vn_index", {}).setdefault("extra", [])
+        if cfg["vn_index2"].get("symbol") and cfg["vn_index2"]["symbol"] not in ex:
+            ex.append(cfg["vn_index2"]["symbol"])
+
+    def record(block, ok, src=None, error=None, as_of=None, warn=None, stale=False):
+        meta = CATALOG.get(block, {})
+        status[block] = {"block": block, "title": meta.get("title", block), "card": meta.get("card"),
+                         "provider": (cfg.get(block) or {}).get("provider"), "ok": ok, "src": src,
+                         "error": error, "as_of": as_of, "warn": warn or None, "stale": stale}
 
     def run(block):
-        c = cfg[block]
-        p = c["provider"]
-        key = p if p in PROVIDERS else f"{p}_{re.sub(r'[0-9]+$', '', block.split('_', 1)[1])}"
-        fn = PROVIDERS.get(key) or PROVIDERS.get(p)
+        c = cfg.get(block)
+        meta = CATALOG.get(block, {})
+        if not c:
+            return None
+        p = c.get("provider")
+        fn = PROVIDERS.get(meta.get("kind"), {}).get(p)
         if not fn:
-            ERRORS.append(f"{block}: provider '{p}' không tồn tại"); return None
+            record(block, False, error=f"provider '{p}' không tồn tại"); return None
+        n = len(ERRORS)
         res = safe(block, fn, c)
-        if res is not None:
-            used.append(f"{block}: {p}")
+        if not res:
+            record(block, False, error=ERRORS[-1] if len(ERRORS) > n else "không có dữ liệu"); return None
+        record(block, True, src=res.pop("_src", None) or PROVIDER_NAMES.get(p, p),
+               as_of=res.pop("_as_of", None) or res.get("as_of"), warn=res.pop("_warn", None))
         return res
 
     # 1. Thế giới
@@ -418,92 +856,252 @@ def build(cfg):
     other = run("world_other") or {}
     rates = run("us_rates") or {}
     m2 = run("us_m2")
-    fxw = run("fx_world") or {}
-    data["world"] = {"tiles": list(w.values())[:3], "rows": list(other.values()), "notes": []}
+    wv = list(w.values())
+    data["world"] = {"tiles": wv[:3], "rows": wv[3:] + list(other.values()), "notes": []}
     if m2:
         data["world"]["rows"].append(m2)
     if rates:
         data["world"]["notes"].append("Lợi suất: " + "; ".join(
-            f"{k} {v['value']:.3f}% ({v['change']*100:+.1f}bp)" for k, v in rates.items()).replace(".", ","))
+            f"{k} {fmt_vn(v['value'], 3)}% ({sfmt(v['change'] * 100, 1)}bp)" for k, v in rates.items()))
 
     # 2. Hàng hóa
     cm = run("commodities") or {}
     cr = run("crypto") or {}
-    for k in ("USD/VND",):
-        if k in fxw:
-            fxw[k]["decimals"] = 0
+    fxw = run("fx_world") or {}
+    if "USD/VND" in fxw:
+        fxw["USD/VND"]["decimals"] = 0
     for k in ("EUR/USD", "USD/JPY"):
         if k in fxw:
             fxw[k]["decimals"] = 3
-    data["commodities"] = {"tiles": list(cm.values())[:6], "rows": list(cr.values()) + list(fxw.values()), "notes": []}
+    cv = list(cm.values())
+    data["commodities"] = {"tiles": cv[:6], "rows": cv[6:] + list(cr.values()) + list(fxw.values()), "notes": []}
     gold = run("vn_gold")
     if gold:
-        data["commodities"]["notes"].append(f"Vàng SJC {fmt_vn(gold['buy'], 1)}–{fmt_vn(gold['sell'], 1)} triệu đồng/lượng (nguồn {gold.get('src', 'SJC')}).")
+        data["commodities"]["notes"].append(
+            f"Vàng SJC {fmt_vn(gold['buy'], 1)}–{fmt_vn(gold['sell'], 1)} triệu đồng/lượng (nguồn {gold.get('src', 'SJC')}).")
 
     # 3. Vĩ mô VN
     fx = run("vn_fx")
-    manual = safe("manual_macro", load, cfg["vn_macro_manual"]["file"]) or {}
+    manual = safe("manual_macro", load, (cfg.get("vn_macro_manual") or {}).get("file", "manual_macro.json")) or {}
+    record("vn_macro_manual", bool(manual), src="nhập tay (manual_macro.json)" if manual else None,
+           error=None if manual else "không đọc được manual_macro.json")
     tiles = []
     if fx:
         tiles.append({"label": "USD/VND (VCB bán)", "value": fx["usd_sell"], "decimals": 0, "sub": f"mua {fmt_vn(fx['usd_buy'], 0)}"})
     for k in ("cpi_yoy", "gdp"):
         if k in manual:
-            tiles.append({**manual[k], "unit": "%"})
-    data["vn_macro"] = {"tiles": tiles, "rows": manual.get("rates", {}).get("rows", []), "notes": manual.get("notes", [])}
+            tiles.append({**no_comments(manual[k]), "unit": "%"})
+    data["vn_macro"] = {"tiles": tiles, "rows": [no_comments(r) for r in manual.get("rates", {}).get("rows", [])],
+                        "notes": manual.get("notes", [])}
 
     # 4. Chứng khoán VN
     vi = run("vn_index") or {}
-    vi2 = run("vn_index2") or {}
     fo = run("vn_foreign") or {}
-    m = {"index": vi.get("index"), "index2": vi2.get("index"), "history": vi.get("history", []), "tiles": [], "footnote": ""}
+    m = {"index": vi.get("index"), "extra": vi.get("extra", []), "history": vi.get("history", []),
+         "bars": vi.get("bars", []), "date_iso": vi.get("date"), "tiles": [], "footnote": ""}
     if vi.get("date"):
-        data["meta"]["date"] = vi["date"] + "." + str(today.year)
+        d = dt.date.fromisoformat(vi["date"])
+        nv = now_vn()
+        intraday = d == nv.date() and nv.weekday() < 5 and (nv.hour, nv.minute) < (15, 0)
+        m["status"] = "intraday" if intraday else "closed"
+        m["status_text"] = (f"Đang giao dịch · tạm tính lúc {nv:%H:%M}" if intraday else f"Đóng cửa phiên {d:%d.%m.%Y}")
+        data["meta"]["date"] = d.strftime("%d.%m.%Y")
+        data["meta"]["note"] = m["status_text"] + " · thế giới: phiên gần nhất"
     if vi.get("volume"):
-        m["tiles"].append({"label": "Khối lượng HOSE", "text": f"{vi['volume']/1e6:,.0f} triệu cp".replace(",", ".")})
+        m["tiles"].append({"label": "Khối lượng HOSE", "text": f"{fmt_vn(vi['volume'] / 1e6, 0)} triệu cp"})
     if fo:
-        m["tiles"].append({"label": "Khối ngoại", "text": f"{fo['total']:+,.0f} tỷ".replace(",", "."),
-                           "sub": "bán ròng" if fo["total"] < 0 else "mua ròng", "tone": "down" if fo["total"] < 0 else "up"})
-        m["foreign_buy"], m["foreign_sell"] = fo["buy"], fo["sell"]
+        src = status["vn_foreign"]["src"]
+        stale = bool(m["date_iso"]) and fo.get("as_of") != m["date_iso"]
+        status["vn_foreign"]["stale"] = stale
+        fo_out = {k: v for k, v in fo.items() if k not in ("breadth", "value")}
+        fo_out.update({"src": src, "stale": stale})
+        m["foreign"] = fo_out
+        m["foreign_buy"], m["foreign_sell"] = fo.get("buy", []), fo.get("sell", [])
+        if fo.get("value") and not stale:
+            m["value"] = fo["value"]
+            m["tiles"].append({"label": "GT khớp lệnh " + fo.get("scope", "HOSE"), "text": f"{fmt_vn(fo['value'], 0)} tỷ"})
+        if fo.get("breadth") and not stale:
+            m["breadth"] = fo["breadth"]
+        sub = ("bán ròng" if fo["total"] < 0 else "mua ròng")
+        if stale:
+            sub = f"⚠ số ngày {ddmm(fo.get('as_of')) or '?'} ({src})"
+        m["tiles"].append({"label": "Khối ngoại", "text": f"{sfmt(fo['total'], 0)} tỷ", "sub": sub,
+                           "tone": "warn" if stale else ("down" if fo["total"] < 0 else "up")})
     else:
         m["footnote"] = "Chưa lấy được số liệu khối ngoại từ nguồn tự động."
     data["vn_market"] = m
 
-    # 5 + 6 + tin
-    data["strategy"] = manual.get("strategy", {})
-    data["news"] = run("news") or []
-    tk = cfg.get("takeaways", {}).get("provider", "rules")
-    if tk == "claude" and os.environ.get("ANTHROPIC_API_KEY"):
-        data["takeaways"] = safe("takeaways_claude", claude_takeaways, data) or rules_takeaways(data)
-    else:
-        data["takeaways"] = rules_takeaways(data)
+    # 4b. Lọc cổ phiếu
+    if "stocks" not in cfg:
+        cfg["stocks"] = {"provider": "tradingview", "exchange": "HOSE", "streak_days": 2, "streak_pct": 3,
+                         "min_value_bn": 1, "max_items": 20, "group": "VN30"}
+    stk = run("stocks")
+    if stk:
+        stk["as_of"] = m.get("date_iso")
+        stk["status"] = m.get("status")
+    data["stocks"] = stk or {}
 
-    if m.get("index"):
-        i = m["index"]
-        data["summary"] = (f"VN-Index {'tăng' if i['change']>0 else 'giảm'} {abs(i['change']):.2f} điểm "
-                           f"({i['pct']:+.2f}%) còn {fmt_vn(i['value'])}. ").replace(".", ",", 0)
+    # 5. Chiến lược
+    scfg = cfg.get("strategy") or {"provider": "auto"}
+    st = build_strategy(scfg, manual, vi) if (vi or manual) else {}
+    record("strategy", bool(st.get("support") or st.get("events")), src=st.pop("_src", None),
+           stale=st.pop("_stale", False), error=None if st.get("support") else "chưa có dữ liệu VN-Index để tính")
+    data["strategy"] = st
+
+    # 6. Tin + nhận định
+    news = run("news") or {}
+    data["news"] = news.get("items", [])
+    tk = (cfg.get("takeaways") or {}).get("provider", "rules")
+    res = None
+    if tk == "claude" and os.environ.get("ANTHROPIC_API_KEY"):
+        res = safe("takeaways", claude_takeaways, data, alert)
+    data["takeaways"] = res or rules_takeaways(data, alert)
+    record("takeaways", True, src="Claude API" if res else "quy tắc tự động",
+           warn=["provider claude nhưng chưa có ANTHROPIC_API_KEY"] if tk == "claude" and not res else None)
+    data["summary"] = " ".join(t["title"] for t in data["takeaways"])
+
+    # Nguồn theo card
+    data["cards"] = {}
+    for block, meta in CATALOG.items():
+        if block in status:
+            data["cards"].setdefault(meta["card"], []).append(status[block])
+    data["meta"]["sources"] = [f"{s['title']}: {s['src']}" for s in status.values() if s["ok"]]
     if ERRORS:
-        used.append("LỖI: " + " | ".join(ERRORS))
+        data["meta"]["sources"].append("LỖI: " + " | ".join(ERRORS))
+    data["config"] = public_config(cfg)
+    data["catalog"] = {"blocks": CATALOG, "providers": PROVIDER_NAMES, "options": SOURCE_NAMES}
     return data
 
 def write_html(data, out):
     tpl_path = os.path.join(HERE, "index.html")
     with open(tpl_path, encoding="utf-8") as f:
         html = f.read()
-    clean_data = sanitize_json(data)
-    js = json.dumps(clean_data, ensure_ascii=False, indent=1, allow_nan=False).replace("</", "<\\/")
+    js = json.dumps(sanitize_json(data), ensure_ascii=False, indent=1, allow_nan=False).replace("</", "<\\/")
     html = re.sub(r"(<!-- DATA_START -->\s*<script id=\"market-data\" type=\"application/json\">)(.*?)(</script>)",
                   lambda mm: mm.group(1) + "\n" + js + "\n" + mm.group(3), html, flags=re.S)
     with open(out, "w", encoding="utf-8") as f:
         f.write(html)
 
+# ----------------------------------------------------------------- Chạy trên máy: Lưu nguồn & Cập nhật ngay không cần GitHub
+def merge_block(old, new):
+    out = dict(new)
+    for k, v in (old or {}).items():
+        if k.startswith("_") and k not in out:
+            out[k] = v                                   # giữ ghi chú
+        if k in SECRET_KEYS and v and not out.get(k):
+            out[k] = v                                   # không xoá khoá bí mật
+    return out
+
+def serve(port=8000, open_browser=True):
+    import threading, webbrowser
+    from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
+    state = {"running": False, "generated_at": None, "error": None, "warnings": []}
+    lock = threading.Lock()
+
+    def refresh():
+        with lock:
+            if state["running"]:
+                return False
+            state["running"] = True
+        def job():
+            t0 = time.time()
+            print("  đang lấy dữ liệu (thường 30–60 giây)…", flush=True)
+            try:
+                ERRORS.clear()
+                data = build(load("sources.json"))
+                write_html(data, os.path.join(HERE, "index.html"))
+                state.update(generated_at=data["meta"]["generated_at"], error=None, warnings=list(ERRORS))
+            except Exception as e:  # noqa
+                state["error"] = f"{type(e).__name__}: {e}"
+            finally:
+                state["running"] = False
+            print(f"  cập nhật xong sau {time.time() - t0:.0f} giây – tải lại trang nếu chưa tự tải"
+                  + (f" – lỗi: {state['error']}" if state["error"] else ""), flush=True)
+        threading.Thread(target=job, daemon=True).start()
+        return True
+
+    class Handler(SimpleHTTPRequestHandler):
+        def __init__(self, *a, **k):
+            super().__init__(*a, directory=HERE, **k)
+        def end_headers(self):
+            self.send_header("Cache-Control", "no-store")
+            super().end_headers()
+        def log_message(self, *a):
+            pass
+        def _json(self, obj, code=200):
+            body = json.dumps(obj, ensure_ascii=False).encode()
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        def do_GET(self):
+            if self.path.startswith("/api/status"):
+                return self._json(state)
+            if self.path.split("?")[0].endswith((".py", ".env")):
+                return self._json({"error": "không phục vụ file này"}, 403)
+            return super().do_GET()
+        def do_POST(self):
+            # header riêng => trình duyệt chặn trang web lạ gọi vào máy chủ này (CORS preflight không được trả lời)
+            if self.headers.get("X-Bangtin") != "1":
+                return self._json({"error": "thiếu header X-Bangtin"}, 403)
+            try:
+                body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+            except Exception:  # noqa
+                return self._json({"error": "JSON không hợp lệ"}, 400)
+            if self.path == "/api/sources":
+                cfg = load("sources.json")
+                for blk, conf in (body.get("blocks") or {}).items():
+                    if blk not in CATALOG or not isinstance(conf, dict):
+                        return self._json({"error": f"khối '{blk}' không hợp lệ"}, 400)
+                    cfg[blk] = merge_block(cfg.get(blk), conf)
+                if body.get("alert_pct") is not None:
+                    cfg["alert_pct"] = float(body["alert_pct"])
+                with open(os.path.join(HERE, "sources.json"), "w", encoding="utf-8") as f:
+                    json.dump(cfg, f, ensure_ascii=False, indent=2)
+                    f.write("\n")
+                print("  đã lưu sources.json", flush=True)
+                if body.get("refresh", True):
+                    refresh()
+                return self._json({"ok": True, "running": state["running"]})
+            if self.path == "/api/refresh":
+                started = refresh()
+                return self._json({"ok": True, "started": started})
+            return self._json({"error": "không có API này"}, 404)
+
+    srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    url = f"http://localhost:{port}/index.html"
+    print(f"Bản tin chạy tại {url}  (Ctrl+C để dừng)")
+    if open_browser:
+        webbrowser.open(url)
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+
 if __name__ == "__main__":
-    if hasattr(sys.stdout, 'reconfigure'):
-        sys.stdout.reconfigure(encoding='utf-8')
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser()
     ap.add_argument("--sample", action="store_true", help="dùng sample_data.json")
     ap.add_argument("--out", default=os.path.join(HERE, "index.html"))
     ap.add_argument("--dump", help="ghi thêm dữ liệu JSON ra file này")
+    ap.add_argument("--test-url", help="thử lấy giá từ một URL trước khi thêm vào nguồn")
+    ap.add_argument("--price", help="cách lấy giá: $.duong.dan.json hoặc regex có 1 nhóm")
+    ap.add_argument("--pct", help="(tuỳ chọn) cách lấy %% thay đổi")
+    ap.add_argument("--serve", action="store_true", help="mở trang trên máy, nút Lưu nguồn / Cập nhật ngay chạy ngay trên máy")
+    ap.add_argument("--port", type=int, default=8000)
     a = ap.parse_args()
+    if a.serve:
+        serve(a.port)
+        sys.exit(0)
+    if a.test_url:
+        spec = {"src": "url", "url": a.test_url, "price": a.price, "pct": a.pct}
+        try:
+            print(json.dumps(quotes({"symbols": {"thử": spec}}), ensure_ascii=False, indent=1))
+        except Exception as e:  # noqa
+            print("Lỗi:", e)
+        sys.exit(0)
     data = load("sample_data.json") if a.sample else build(load("sources.json"))
     write_html(data, a.out)
     if a.dump:

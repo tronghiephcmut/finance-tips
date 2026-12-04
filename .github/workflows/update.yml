@@ -3,7 +3,11 @@ name: Cập nhật bản tin
 on:
   schedule:
     - cron: "0 0-15,22-23 * * *"   # Mỗi giờ từ 05:00 đến 22:00 giờ Việt Nam (22:00–15:00 UTC)
-  workflow_dispatch:          # cho phép bấm "Run workflow" bằng tay
+  workflow_dispatch:          # nút "Cập nhật ngay" trên trang và nút "Run workflow" trên GitHub
+
+concurrency:                  # bấm nhiều lần: chạy lần lượt, không chồng nhau
+  group: bangtin-update
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -20,10 +24,12 @@ jobs:
       - run: python fetch_data.py
         env:
           FRED_API_KEY: ${{ secrets.FRED_API_KEY }}   # tùy chọn, có thể để trống
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}   # chỉ cần khi takeaways.provider = claude
       - name: Commit index.html
         run: |
           git config user.name  "bangtin-bot"
           git config user.email "bot@users.noreply.github.com"
           git add index.html
           git commit -m "Cập nhật $(date -u +'%Y-%m-%d %H:%M') UTC" || echo "không có thay đổi"
+          git pull --rebase origin "${GITHUB_REF_NAME}" || true
           git push

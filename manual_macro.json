@@ -15,7 +15,8 @@
     "Số liệu gần nhất: CPI 9 tháng bình quân +4,52%; GDP 9 tháng +9,01%."
   ],
   "foreign": {
-    "_ghi_chu": "Dùng khi API khối ngoại lỗi. Đơn vị tỷ đồng, bán ròng ghi số âm. Xem nhanh trên CafeF / Vietstock mục Giao dịch khối ngoại.",
+    "_ghi_chu": "Chỉ dùng khi SSI và số lần trước đều lỗi. Đơn vị tỷ đồng, bán ròng ghi số âm. BẮT BUỘC ghi as_of (ngày phiên, YYYY-MM-DD) để trang báo đúng ngày.",
+    "as_of": "2026-10-07",
     "total": -934,
     "buy": [
       {
@@ -47,11 +48,13 @@
     ]
   },
   "strategy": {
+    "_ghi_chu": "support/resistance/sectors/risk chỉ được dùng khi as_of trong vòng manual_max_age_days ngày (sources.json); nếu cũ hơn trang tự tính từ VN-Index. events: danh sách {date, text}, tự ẩn khi đã qua. Ví dụ: [{\"date\": \"2026-12-17\", \"text\": \"Tên sự kiện\"}]",
+    "as_of": "2026-10-07",
     "support": "1.730 (gần); vùng 1.715–1.730",
     "resistance": "1.775; mốc 1.780",
     "sectors": "",
     "risk": "",
-    "events": "Biên bản FOMC (08.10), biên bản ECB (08.10)."
+    "events": []
   },
   "rates": {
     "_ghi_chu": "Không có API công khai; TradingView lấy từ NHNN. Cập nhật khi có số mới (sbv.gov.vn).",

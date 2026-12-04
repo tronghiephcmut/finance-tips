@@ -30,8 +30,8 @@ Muốn chia sẻ: đẩy `index.html` lên GitHub Pages / Netlify (kéo-thả) h
 |---|---|---|
 | Chỉ số Mỹ, châu Á, dầu, vàng thế giới, DXY, EUR/USD | Yahoo Finance qua `yfinance` (miễn phí, không cần key) | Stooq (`stooq.com/q/d/l/?s=^spx&i=d` trả CSV), FRED (key miễn phí, chính thống cho lãi suất Fed/lợi suất) |
 | Lợi suất TPCP Mỹ | Yahoo `^TNX`, `^TYX` | FRED `DGS10`, `DGS2`; US Treasury Fiscal Data API |
-| VN-Index, thanh khoản | `"provider": "auto"` thử lần lượt TCBS → Vietcap → SSI → VNDirect (API công khai, chỉ cần `requests`); đổi thứ tự trong `"order"` | `vnstock` (đã rời PyPI, cài theo hướng dẫn tại vnstock.vn rồi đổi provider), Fireant, SSI iBoard |
-| Khối ngoại | SSI iBoard (tự động) → nếu lỗi, nhập tay mục `foreign` trong `manual_macro.json` (xem CafeF/Vietstock) | Fireant, FiinTrade (cần tài khoản) |
+| VN-Index, VN30, HNX-Index | `"provider": "auto"` thử lần lượt SSI → VNDirect → TCBS → Vietcap (TCBS/Vietcap đang lỗi 12/2026); chỉ số phụ trong `"extra"` | `vnstock` (đã rời PyPI, cài theo hướng dẫn tại vnstock.vn rồi đổi provider), Fireant, SSI iBoard |
+| Khối ngoại, độ rộng, giá trị khớp lệnh | SSI iBoard (tự động) → số lần cập nhật trước → nhập tay `foreign` trong `manual_macro.json` | Fireant, FiinTrade (cần tài khoản) |
 | Tỷ giá USD/VND | Vietcombank XML công khai | NHNN (tỷ giá trung tâm, trang web), `exchangerate.host` |
 | Vàng SJC | sjc.com.vn | DOJI, PNJ (trang công khai, cần parse HTML) |
 | CPI, GDP, tiền tệ | GSO (gso.gov.vn), NHNN – công bố định kỳ | World Bank API (chậm hơn) |
@@ -39,17 +39,71 @@ Muốn chia sẻ: đẩy `index.html` lên GitHub Pages / Netlify (kéo-thả) h
 
 Nguồn uy tín nhưng **không có API** (dùng để đối chiếu): CafeF, Vietstock, FiinTrade, SSI iBoard, Bloomberg, Reuters.
 
-## Đổi nguồn
+## Dùng trên máy (không cần GitHub)
 
-Mỗi khối trong `sources.json` có `"provider"`. Ví dụ muốn lấy VN-Index bằng vnstock thay vì VNDirect:
-
-```json
-"vn_index": {"provider": "vnstock", "source": "VCI", "history_days": 6}
+```bash
+python3 fetch_data.py --serve
 ```
+Trang tự mở tại `http://localhost:8000/index.html`. Ở chế độ này nút **⚙ → Lưu & cập nhật** ghi thẳng
+`sources.json` trên máy và lấy dữ liệu lại (30–60 giây), nút **⟳ Cập nhật ngay** cũng chạy ngay. Ctrl+C để dừng.
+Mở file `index.html` trực tiếp (double-click) thì chỉ xem được, không lưu được.
 
-Thêm nguồn mới: viết hàm `ten_nguon(cfg)` trong `fetch_data.py` trả về dict cùng cấu trúc với hàm cũ, thêm vào `PROVIDERS`, rồi đổi tên trong `sources.json`.
+## Đổi nguồn ngay trên trang
 
-Nguồn nào lỗi, khối đó để trống và tên lỗi ghi ở cuối trang (phần "Nguồn"), các khối còn lại vẫn hiện.
+Mỗi card có nút **⚙ Nguồn**: đổi provider, thêm/bớt mã (Yahoo), thêm/bớt RSS, bật/tắt và đổi
+thứ tự nguồn dự phòng (VN-Index: SSI → VNDirect → …; khối ngoại: SSI → lần cập nhật trước → nhập tay).
+Dòng **Nguồn:** cuối mỗi card cho biết số liệu thực sự lấy từ đâu; ⚠ vàng = số cũ (có ghi ngày), ⚠ đỏ = lỗi.
+
+### Nguồn riêng cho từng mã (Yahoo / CNBC / URL bất kỳ)
+
+Trong ⚙ của các card thế giới, hàng hoá, tỷ giá: mỗi dòng mã chọn nguồn riêng.
+
+- **Yahoo**: `^GSPC`, `GC=F`, `EURUSD=X`…  **CNBC**: `.SPX`, `.DJI`, `@GC.1`, `@LCO.1`, `EUR=`… (tra tại cnbc.com/quotes)
+- **URL tuỳ chỉnh**: dán link trang/API, rồi khai báo cách lấy số:
+  - API trả JSON: đường dẫn JSON, vd `$.data.price`, `$.items[0].last`
+  - Trang HTML: regex có 1 nhóm, vd `"last":"([\d,.]+)"`
+  - Ô "% thay đổi" tuỳ chọn (không có thì chỉ hiện giá).
+
+Trong `sources.json` dòng này có dạng:
+```json
+"S&P 500": {"src": "url", "url": "https://...", "price": "$.data.last", "pct": "$.data.change_pct"}
+```
+Thử trước trên máy: `python fetch_data.py --test-url "https://..." --price '$.data.last'`
+
+**Lưu ý:** investing.com, MarketWatch… chặn truy cập tự động (HTTP 403), nên không lấy được dù nhập đúng URL;
+dòng đó sẽ báo lỗi trong ⚠ cuối card, các dòng khác vẫn chạy.
+
+Nút **⟳ Cập nhật ngay** gọi workflow `update.yml` trên GitHub Actions, chờ chạy xong (1–2 phút)
+rồi tự tải lại trang. Cần một lần vào **⚙ Cài đặt** nhập:
+
+- Repo: `tronghiephcmut/finance-tips` (đã điền sẵn từ `sources.json` → `repo`)
+- Token: GitHub → Settings → Developer settings → **Fine-grained tokens** → chỉ chọn repo này,
+  quyền **Actions: Read and write** và **Contents: Read and write**.
+  Token chỉ lưu trong trình duyệt đó (localStorage); không nhập trên máy dùng chung.
+
+Không có token: trong hộp ⚙ Nguồn bấm **Tải sources.json**, chép đè vào repo, rồi chạy workflow.
+
+**Ngưỡng highlight** (mặc định 3%) đổi trong ⚙ Cài đặt hoặc `alert_pct` trong `sources.json`.
+
+Thêm loại nguồn mới (cần code): viết hàm `ten_nguon(cfg)` trong `fetch_data.py`, đăng ký vào
+`PROVIDERS` và thêm tên vào `providers` của khối tương ứng trong `CATALOG`; nút ⚙ sẽ tự hiện lựa chọn mới.
+
+## Cổ phiếu nổi bật
+
+- **Tăng liên tiếp**: cổ phiếu HOSE tăng ≥ `streak_pct`% trong `streak_days` phiên liên tiếp (mặc định 3% · 2 phiên),
+  giá trị giao dịch phiên gần nhất ≥ `min_value_bn` tỷ (mặc định 1 tỷ, để loại mã gần như không có thanh khoản).
+- **VN30**: % thay đổi từng mã, nút **Ngày / Tuần / Tháng** để đổi kỳ (trình duyệt nhớ lựa chọn).
+- Nguồn: TradingView scanner (toàn sàn trong 1 lần gọi; % tuần/tháng của TradingView), danh sách rổ từ SSI.
+  Chuỗi > 2 phiên: lọc 2 phiên bằng TradingView rồi kiểm tra các phiên cũ hơn bằng lịch sử giá SSI.
+- Chỉnh trong ⚙ của card hoặc khối `stocks` trong `sources.json` (đổi `group` sang VN100, `exchange` sang HNX…).
+
+## Số liệu nhập tay
+
+`manual_macro.json` – luôn ghi `as_of` (YYYY-MM-DD):
+- `foreign`: chỉ dùng khi SSI và số lần trước đều lỗi; trang ghi rõ "số ngày …".
+- `strategy`: hỗ trợ/kháng cự nhập tay chỉ được dùng khi `as_of` mới hơn `manual_max_age_days` (mặc định 7 ngày);
+  quá hạn thì trang tự tính (pivot phiên gần nhất, đỉnh/đáy và MA 20 phiên).
+  `events`: danh sách `{"date": "YYYY-MM-DD", "text": "..."}`, tự ẩn khi đã qua.
 
 ## Về Claude API
 
@@ -60,5 +114,5 @@ Nếu muốn LLM viết nhận định tự nhiên hơn: đặt `"provider": "cl
 ## Lưu ý
 
 - Yahoo và các trang HTML (SJC, VCB) có thể đổi cấu trúc; script đã bọc try/except, khi lỗi chỉ cần sửa hàm tương ứng.
-- Dữ liệu VN sau 15h00 mới là giá đóng cửa; chạy script buổi sáng hôm sau là hợp lý.
+- Chạy trong giờ giao dịch (9h–15h), card Chứng khoán VN ghi "Đang giao dịch · tạm tính lúc HH:MM"; sau 15h00 là giá đóng cửa.
 - Đây là bản tổng hợp số liệu, không phải khuyến nghị đầu tư.

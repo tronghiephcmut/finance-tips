@@ -1,7 +1,10 @@
 {
-  "_huong_dan": "Đổi provider của từng khối tại đây. Các giá trị hợp lệ ghi trong fetch_data.py (PROVIDERS).",
-  "alert_pct": 4,
+  "_huong_dan": "Có thể sửa trực tiếp ở đây hoặc bấm ⚙ Nguồn trên từng card của trang web. Danh mục provider hợp lệ: CATALOG trong fetch_data.py.",
+  "alert_pct": 3,
   "_alert_pct": "Ngưỡng % biến động để highlight đậm",
+  "repo": "tronghiephcmut/finance-tips",
+  "workflow": "update.yml",
+  "_repo": "Repo GitHub và file workflow mà nút 'Cập nhật ngay' trên trang sẽ gọi",
   "world_indices": {
     "provider": "yahoo",
     "symbols": {
@@ -63,7 +66,10 @@
   "fx_world": {
     "provider": "yahoo",
     "symbols": {
-      "USD/VND": "USDVND=X",
+      "USD/VND": {
+        "src": "tradingview",
+        "code": "FX_IDC:USDVND"
+      },
       "EUR/USD": "EURUSD=X",
       "USD/JPY": "JPY=X"
     }
@@ -71,31 +77,29 @@
   "vn_index": {
     "provider": "auto",
     "symbol": "VNINDEX",
+    "extra": [
+      "VN30",
+      "HNXINDEX"
+    ],
     "history_days": 6,
+    "lookback": 20,
     "order": [
-      "tcbs",
-      "vietcap",
       "ssi",
-      "vndirect"
-    ]
-  },
-  "_vn_index_khac": "provider \"vnstock\" + \"source\": \"VCI\" nếu bạn đã cài vnstock từ vnstock.vn",
-  "vn_index2": {
-    "provider": "auto",
-    "symbol": "VN30",
-    "history_days": 6,
-    "order": [
+      "vndirect",
       "tcbs",
-      "vietcap",
-      "ssi",
-      "vndirect"
-    ]
+      "vietcap"
+    ],
+    "_ghi_chu": "provider \"vnstock\" + \"source\": \"VCI\" nếu đã cài vnstock. TCBS/Vietcap đang lỗi (12/2026), để cuối danh sách."
   },
   "vn_foreign": {
     "provider": "auto",
     "top": 3,
+    "exchanges": [
+      "hose"
+    ],
     "order": [
       "ssi",
+      "previous",
       "manual"
     ]
   },
@@ -105,8 +109,8 @@
   "vn_gold": {
     "provider": "sjc",
     "order": [
-      "sjc",
       "btmc",
+      "sjc",
       "pnj",
       "manual"
     ],
@@ -115,6 +119,21 @@
   "vn_macro_manual": {
     "provider": "manual",
     "file": "manual_macro.json"
+  },
+  "stocks": {
+    "provider": "tradingview",
+    "exchange": "HOSE",
+    "streak_days": 2,
+    "streak_pct": 3,
+    "min_value_bn": 1,
+    "max_items": 20,
+    "group": "VN30",
+    "_ghi_chu": "Chuỗi tăng: mã tăng ≥ streak_pct% liên tiếp streak_days phiên, GTGD phiên gần nhất ≥ min_value_bn tỷ đồng (lọc mã ít thanh khoản). group: rổ hiển thị % ngày/tuần/tháng."
+  },
+  "strategy": {
+    "provider": "auto",
+    "lookback": 20,
+    "manual_max_age_days": 7
   },
   "news": {
     "provider": "rss",

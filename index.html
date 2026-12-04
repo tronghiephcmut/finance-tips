@@ -10,13 +10,13 @@
 :root{
   --bg:#EEF1F6; --card:#FFFFFF; --ink:#13203A; --muted:#5B6983; --line:#DDE3EC; --tile:#F4F6FA;
   --blue:#2458E6; --violet:#6B3FD9; --green:#118A5A; --teal:#0F8A7E;
-  --up:#118A5A; --down:#D23B3B;
+  --up:#118A5A; --down:#D23B3B; --warn:#B26A00;
   box-sizing:border-box; padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
 }
 @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
-  --bg:#0F1522; --card:#171F30; --ink:#EEF2F8; --muted:#9AA7BF; --line:#2A3448; --tile:#1F2940; --up:#3ECF8E; --down:#FF6B6B;
+  --bg:#0F1522; --card:#171F30; --ink:#EEF2F8; --muted:#9AA7BF; --line:#2A3448; --tile:#1F2940; --up:#3ECF8E; --down:#FF6B6B; --warn:#F2B243;
 }}
-:root[data-theme="dark"]{ --bg:#0F1522; --card:#171F30; --ink:#EEF2F8; --muted:#9AA7BF; --line:#2A3448; --tile:#1F2940; --up:#3ECF8E; --down:#FF6B6B; }
+:root[data-theme="dark"]{ --bg:#0F1522; --card:#171F30; --ink:#EEF2F8; --muted:#9AA7BF; --line:#2A3448; --tile:#1F2940; --up:#3ECF8E; --down:#FF6B6B; --warn:#F2B243; }
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:13px/1.45 "Be Vietnam Pro",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums}
 .wrap{max-width:1360px;margin:0 auto;padding:10px 14px 14px}
@@ -26,28 +26,45 @@ header h1{margin:0;font-size:18px;font-weight:800;letter-spacing:-.01em}
 header h1 span{color:var(--blue)}
 .date{background:var(--violet);color:#fff;font-weight:800;font-size:14px;padding:3px 12px;border-radius:7px}
 .meta{color:var(--muted);font-size:12px}
+.actions{margin-left:auto;display:flex;gap:6px;align-items:center}
+.btn{border:1px solid var(--line);background:var(--tile);color:var(--ink);border-radius:7px;padding:4px 10px;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}
+.btn:hover{border-color:var(--blue)}
+.btn.primary{background:var(--blue);border-color:var(--blue);color:#fff}
+.btn.sm{padding:2px 8px;font-size:11.5px}
+.btn:disabled{opacity:.55;cursor:wait}
+#status{flex-basis:100%;font-size:12px;color:var(--muted);display:none}
+#status.on{display:block}
+#status.err{color:var(--down)}
+#status a{color:var(--blue)}
 .summary{flex-basis:100%;border-top:1px solid var(--line);padding-top:7px;margin-top:2px;font-size:13px}
 
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:10px}
-.card{background:var(--card);border-radius:10px;overflow:hidden;border:1px solid var(--line)}
+.card{background:var(--card);border-radius:10px;overflow:hidden;border:1px solid var(--line);display:flex;flex-direction:column}
 .card.full{grid-column:1 / -1}
 .head{padding:6px 12px;color:#fff;display:flex;align-items:baseline;gap:8px;font-size:13px;font-weight:800}
 .head small{font-weight:400;opacity:.9;font-size:11.5px}
+.head .cfg{margin-left:auto;align-self:center;background:rgba(255,255,255,.2);border:0;color:#fff;border-radius:5px;font:inherit;font-size:13px;line-height:1;width:24px;height:22px;padding:0;cursor:pointer;display:grid;place-items:center}
+.head .cfg:hover{background:rgba(255,255,255,.35)}
 .head.blue{background:var(--blue)} .head.violet{background:var(--violet)} .head.green{background:var(--green)} .head.teal{background:var(--teal)}
-.body{padding:10px 12px}
+.body{padding:10px 12px;flex:1}
+.src{padding:4px 12px 6px;border-top:1px dashed var(--line);font-size:11px;color:var(--muted)}
+.src b{font-weight:600;color:var(--ink)}
+.src svg{width:11px;height:11px;vertical-align:-1px;margin-right:4px;fill:none;stroke:currentColor;stroke-width:2.2}
+.src .err{color:var(--down)} .src .stale,.warn{color:var(--warn)}
 .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-bottom:8px}
 .tile{background:var(--tile);border-radius:7px;padding:6px 9px}
 .tile .l{font-size:11px;font-weight:600;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tile .v{font-size:16px;font-weight:800;line-height:1.2}
 .tile .s{font-size:11.5px;font-weight:600;color:var(--muted)}
 .up,.tile .s.up,.flow .up,.row .rp.up{color:var(--up)} .down,.tile .s.down,.flow .down,.row .rp.down{color:var(--down)}
+.tile .s.warn{color:var(--warn)}
 .rows{display:grid;grid-template-columns:1fr 1fr;column-gap:16px;margin-bottom:6px}
 .row{display:grid;grid-template-columns:1fr auto auto;gap:6px;padding:2px 0;border-bottom:1px dotted var(--line);font-size:12px}
 .row .rl{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .row .rv{font-weight:700}.row .rp{width:56px;text-align:right;font-weight:600}
-.idx2{display:flex;gap:16px;align-items:baseline;margin:-2px 0 8px;font-size:12.5px;color:var(--muted)}
+.idx2{display:flex;gap:6px 16px;flex-wrap:wrap;align-items:baseline;margin:-2px 0 8px;font-size:12.5px;color:var(--muted)}
 .idx2 b{color:var(--ink);font-size:14px}
-/* Biến động mạnh (mặc định ≥4%): nền tô màu, chữ trắng, viền ô */
+/* Biến động mạnh (ngưỡng alert_pct, mặc định 3%): nền tô màu, chữ trắng, viền ô */
 .hot{background:var(--up);color:#fff !important;padding:1px 6px;border-radius:5px;font-weight:800}
 .hot.down{background:var(--down)}
 .tile.hot-tile{box-shadow:inset 0 0 0 2px var(--up)}
@@ -63,8 +80,10 @@ ul.notes li::before{content:"";position:absolute;left:0;top:7px;width:7px;height
 .idx .big{font-size:28px;font-weight:800;line-height:1}
 .idx .chg{font-weight:700;font-size:13px}
 .spark{width:100%;height:64px;background:var(--tile);border-radius:7px}
+.breadth{margin-bottom:6px}
 .breadth .bar{display:flex;height:6px;border-radius:3px;overflow:hidden;margin-top:3px}
 .breadth .bar i{display:block}
+.ftotal{font-size:12.5px;margin-bottom:6px}
 .flows{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 .flows h3{font-size:11px;margin:0 0 4px;color:var(--muted);font-weight:600}
 .flow{display:grid;grid-template-columns:38px 1fr auto;gap:6px;align-items:center;margin:2px 0;font-weight:700;font-size:12.5px}
@@ -80,10 +99,57 @@ ul.notes li::before{content:"";position:absolute;left:0;top:7px;width:7px;height
 .news li::before{content:"";position:absolute;left:0;top:9px;width:7px;height:7px;border-radius:50%;background:var(--teal)}
 .news a{color:var(--ink);text-decoration:none}.news a:hover{text-decoration:underline}
 .news span{color:var(--muted);font-size:11px}
+/* Cổ phiếu nổi bật */
+.stk{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:20px}
+.stk h3{font-size:12px;margin:0 0 6px;font-weight:800}
+.stk h3 small{font-weight:400;color:var(--muted)}
+.stk-head{display:flex;align-items:center;gap:10px;margin-bottom:6px}.stk-head h3{margin:0}
+.seg{display:inline-flex;background:var(--tile);border:1px solid var(--line);border-radius:7px;padding:2px;margin-left:auto}
+.seg button{border:0;background:none;color:var(--muted);font:inherit;font-size:11.5px;font-weight:600;padding:2px 10px;border-radius:5px;cursor:pointer}
+.seg button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.12)}
+table.st{width:100%;border-collapse:collapse;font-size:12px}
+table.st th{font-size:10.5px;color:var(--muted);font-weight:600;text-align:right;padding:2px 4px;border-bottom:1px solid var(--line)}
+table.st th:first-child,table.st td:first-child{text-align:left}
+table.st td{padding:3px 4px;text-align:right;border-bottom:1px dotted var(--line);font-weight:600}
+table.st td:first-child{font-weight:800}
+.grp{display:grid;grid-template-columns:1fr 1fr;column-gap:16px}
+.gr{display:grid;grid-template-columns:36px 1fr 62px;gap:6px;align-items:center;font-size:12px;padding:2px 0;border-bottom:1px dotted var(--line)}
+.gr b{font-weight:800}.gr .p{text-align:right;font-weight:700}
+.gr .track{position:relative;height:8px;background:var(--tile);border-radius:4px}
+.gr .track::before{content:"";position:absolute;left:50%;top:-2px;bottom:-2px;width:1px;background:var(--line)}
+.gr .track i{position:absolute;top:0;bottom:0;border-radius:4px}
 footer{color:var(--muted);font-size:11px;padding:6px 4px 0}
 footer b{color:var(--ink)}
+
+/* Hộp thoại chỉnh nguồn / cài đặt */
+dialog{border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);padding:0;width:min(640px,94vw);max-height:88vh}
+dialog::backdrop{background:rgba(10,15,30,.45)}
+.dlg{display:flex;flex-direction:column;max-height:88vh}
+.dlg h2{margin:0;padding:12px 16px;font-size:15px;border-bottom:1px solid var(--line)}
+.dlg .content{padding:10px 16px;overflow:auto}
+.dlg .foot{display:flex;gap:6px;align-items:center;padding:10px 16px;border-top:1px solid var(--line);flex-wrap:wrap}
+.dlg .msg{flex-basis:100%;font-size:12px;color:var(--muted);margin:0}
+.dlg .msg.err{color:var(--down)}
+fieldset{border:1px solid var(--line);border-radius:8px;margin:0 0 10px;padding:8px 10px}
+legend{font-weight:800;font-size:12.5px;padding:0 4px}
+.f{display:grid;grid-template-columns:130px 1fr;gap:6px;align-items:center;margin:4px 0;font-size:12px}
+.f > span{color:var(--muted);font-weight:600}
+.hint{font-size:11.5px;color:var(--muted);margin:4px 0 2px}
+input,select{font:inherit;font-size:12.5px;color:var(--ink);background:var(--tile);border:1px solid var(--line);border-radius:6px;padding:4px 7px;width:100%;min-width:0}
+input[type=checkbox]{width:auto}
+.ed-row{display:grid;grid-template-columns:1fr 1.4fr 26px;gap:5px;margin:3px 0}
+.ed-row.one{grid-template-columns:1fr 26px}
+.f-wide{margin:6px 0;font-size:12px}.f-wide > span{display:block;color:var(--muted);font-weight:600;margin-bottom:3px}
+.sym{border-bottom:1px dotted var(--line);padding:3px 0}
+.sym-row{display:grid;grid-template-columns:1fr 118px 1.4fr 26px;gap:5px}
+.sym-url{display:grid;grid-template-columns:1.6fr 1fr;gap:5px;margin:4px 31px 0 0}
+.ord{display:grid;grid-template-columns:22px 1fr 26px 26px;gap:5px;align-items:center;margin:2px 0;font-size:12.5px}
+.x{border:1px solid var(--line);background:var(--tile);color:var(--muted);border-radius:6px;cursor:pointer;font:inherit;padding:0}
+.x:hover{color:var(--ink);border-color:var(--blue)}
+
 @media (max-width:1100px){.grid{grid-template-columns:1fr 1fr}}
-@media (max-width:720px){.grid{grid-template-columns:1fr}.news ul{columns:1}.news li{white-space:normal}.tiles{grid-template-columns:1fr 1fr}}
+@media (max-width:900px){.stk{grid-template-columns:1fr}}
+@media (max-width:720px){.grp{grid-template-columns:1fr}.sym-row{grid-template-columns:1fr 1fr}.sym-url{margin-right:0}.grid{grid-template-columns:1fr}.news ul{columns:1}.news li{white-space:normal}.tiles{grid-template-columns:1fr 1fr}.actions{margin-left:0}.f{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -92,89 +158,164 @@ footer b{color:var(--ink)}
   <h1>Bản tin sáng <span>thị trường tài chính</span></h1>
   <span class="date" id="m-date">—</span>
   <span class="meta" id="m-meta"></span>
+  <div class="actions">
+    <button class="btn primary" id="btn-refresh" title="Chạy lấy dữ liệu ngay trên GitHub Actions">⟳ Cập nhật ngay</button>
+    <button class="btn" id="btn-settings" title="Ngưỡng highlight, kết nối GitHub">⚙ Cài đặt</button>
+  </div>
+  <div id="status"></div>
   <div class="summary" id="summary"></div>
 </header>
 
 <div class="grid">
   <section class="card" data-tone="blue">
-    <div class="head blue">Vĩ mô thế giới <small>Fed, lãi suất, chứng khoán Mỹ</small></div>
+    <div class="head blue">Vĩ mô thế giới <small>Fed, lãi suất, chứng khoán Mỹ</small><button class="cfg" data-card="world" title="Chỉnh nguồn dữ liệu" aria-label="Chỉnh nguồn dữ liệu">⚙</button></div>
     <div class="body"><div class="tiles" id="world-tiles"></div><div class="rows" id="world-rows"></div><ul class="notes" id="world-notes"></ul></div>
+    <div class="src" data-src="world"></div>
   </section>
   <section class="card" data-tone="violet">
-    <div class="head violet">Hàng hóa &amp; tiền tệ <small>Dầu, vàng, USD, tỷ giá</small></div>
+    <div class="head violet">Hàng hóa &amp; tiền tệ <small>Dầu, vàng, USD, tỷ giá</small><button class="cfg" data-card="commodities" title="Chỉnh nguồn dữ liệu" aria-label="Chỉnh nguồn dữ liệu">⚙</button></div>
     <div class="body"><div class="tiles" id="cmd-tiles"></div><div class="rows" id="cmd-rows"></div><ul class="notes" id="cmd-notes"></ul></div>
+    <div class="src" data-src="commodities"></div>
   </section>
   <section class="card" data-tone="green">
-    <div class="head green">Vĩ mô Việt Nam <small>Tỷ giá, CPI, GDP, tiền tệ</small></div>
+    <div class="head green">Vĩ mô Việt Nam <small>Tỷ giá, CPI, GDP, tiền tệ</small><button class="cfg" data-card="vn_macro" title="Chỉnh nguồn dữ liệu" aria-label="Chỉnh nguồn dữ liệu">⚙</button></div>
     <div class="body"><div class="tiles" id="vnm-tiles"></div><div class="rows" id="vnm-rows"></div><ul class="notes" id="vnm-notes"></ul></div>
+    <div class="src" data-src="vn_macro"></div>
   </section>
 
   <section class="card" data-tone="blue">
-    <div class="head blue">Chứng khoán VN <small id="vn-sub">Sau đóng cửa</small></div>
+    <div class="head blue">Chứng khoán VN <small id="vn-sub">—</small><button class="cfg" data-card="vn_market" title="Chỉnh nguồn dữ liệu" aria-label="Chỉnh nguồn dữ liệu">⚙</button></div>
     <div class="body">
       <div class="idx">
         <div><div class="big" id="vn-value">—</div><div class="chg" id="vn-chg"></div></div>
         <svg class="spark" id="spark" viewBox="0 0 240 64" preserveAspectRatio="none" aria-label="Diễn biến VN-Index"></svg>
       </div>
       <div class="idx2" id="vn-idx2"></div>
-      <div class="tiles" id="vn-tiles" style="grid-template-columns:repeat(2,1fr)"></div>
+      <div class="tiles" id="vn-tiles"></div>
       <div class="breadth" id="breadth"></div>
       <div id="vn-others" style="font-size:12.5px;font-weight:600"></div>
       <div class="small" id="vn-foot"></div>
     </div>
+    <div class="src" data-src="vn_market"></div>
   </section>
   <section class="card" data-tone="violet">
-    <div class="head violet">Khối ngoại &amp; chiến lược <small>Tỷ đồng · vùng giá</small></div>
+    <div class="head violet">Khối ngoại &amp; chiến lược <small id="f-sub">Tỷ đồng · vùng giá</small><button class="cfg" data-card="foreign" title="Chỉnh nguồn dữ liệu" aria-label="Chỉnh nguồn dữ liệu">⚙</button></div>
     <div class="body">
+      <div class="ftotal" id="f-total"></div>
       <div class="flows">
         <div><h3>Mua ròng</h3><div id="f-buy"></div></div>
         <div><h3>Bán ròng</h3><div id="f-sell"></div></div>
       </div>
+      <div class="small warn" id="f-foot"></div>
       <div class="kv" id="strategy" style="margin-top:8px"></div>
     </div>
+    <div class="src" data-src="foreign"></div>
   </section>
   <section class="card" data-tone="green">
-    <div class="head green">Nhận định nhanh <small>Ba điểm cho phiên sau</small></div>
+    <div class="head green">Nhận định nhanh <small>Ba điểm cho phiên sau</small><button class="cfg" data-card="takeaways" title="Chỉnh nguồn dữ liệu" aria-label="Chỉnh nguồn dữ liệu">⚙</button></div>
     <div class="body" id="takeaways"></div>
+    <div class="src" data-src="takeaways"></div>
+  </section>
+
+  <section class="card full" data-tone="blue" id="stocks-card">
+    <div class="head blue">Cổ phiếu nổi bật <small id="stk-sub">HOSE</small><button class="cfg" data-card="stocks" title="Chỉnh nguồn dữ liệu" aria-label="Chỉnh nguồn dữ liệu">⚙</button></div>
+    <div class="body stk">
+      <div>
+        <h3 id="streak-title">Tăng liên tiếp</h3>
+        <div id="streak"></div>
+      </div>
+      <div>
+        <div class="stk-head"><h3 id="grp-title">VN30</h3>
+          <div class="seg" id="grp-seg" role="tablist">
+            <button data-p="d" role="tab">Ngày</button><button data-p="w" role="tab">Tuần</button><button data-p="m" role="tab">Tháng</button>
+          </div>
+        </div>
+        <div id="grp" class="grp"></div>
+      </div>
+    </div>
+    <div class="src" data-src="stocks"></div>
   </section>
 
   <section class="card full news" id="news-card">
-    <div class="head teal">Tin đáng chú ý <small>RSS các báo tài chính</small></div>
+    <div class="head teal">Tin đáng chú ý <small>RSS các báo tài chính</small><button class="cfg" data-card="news" title="Chỉnh nguồn dữ liệu" aria-label="Chỉnh nguồn dữ liệu">⚙</button></div>
     <div class="body"><ul id="news"></ul></div>
+    <div class="src" data-src="news"></div>
   </section>
 </div>
 <footer id="foot"></footer>
 </div>
+
+<dialog id="dlg">
+  <div class="dlg">
+    <h2 id="dlg-title"></h2>
+    <div class="content" id="dlg-body"></div>
+    <div class="foot">
+      <p class="msg" id="dlg-msg"></p>
+      <button type="button" class="btn" id="dlg-download" title="Tải sources.json đã sửa để tự chép vào repo">Tải sources.json</button>
+      <span style="flex:1"></span>
+      <button type="button" class="btn" id="dlg-close">Đóng</button>
+      <button type="button" class="btn primary" id="dlg-save">Lưu &amp; cập nhật</button>
+    </div>
+  </div>
+</dialog>
 
 <!-- DATA_START -->
 <script id="market-data" type="application/json">
 {
  "meta": {
   "date": "04.12.2026",
-  "generated_at": "2026-12-04T13:19:40Z",
+  "generated_at": "2026-12-04T13:38:48Z",
   "author": "Bản tin tự động",
-  "note": "Dữ liệu sau đóng cửa phiên Việt Nam gần nhất và phiên Mỹ gần nhất",
+  "note": "Đóng cửa phiên 04.12.2026 · thế giới: phiên gần nhất",
   "sources": [
-   "world_other: yahoo",
-   "us_rates: yahoo",
-   "us_m2: fred",
-   "fx_world: yahoo",
-   "commodities: yahoo",
-   "crypto: yahoo",
-   "vn_gold: sjc",
-   "vn_fx: vietcombank",
-   "vn_index: auto",
-   "vn_index2: auto",
-   "vn_foreign: auto",
-   "news: rss",
-   "LỖI: world_indices: AttributeError: 'dict' object has no attribute 'upper'"
+   "Chỉ số Mỹ (3 ô lớn): TradingView + Yahoo Finance",
+   "Chỉ số châu Á, châu Âu: Yahoo Finance",
+   "Lợi suất TPCP Mỹ: Yahoo Finance",
+   "Cung tiền M2 Mỹ: nhập tay",
+   "Hàng hoá (ô lớn): Yahoo Finance",
+   "Tiền số: Yahoo Finance",
+   "Tỷ giá quốc tế: TradingView + Yahoo Finance",
+   "Vàng SJC trong nước: SJC",
+   "Tỷ giá USD/VND: Vietcombank",
+   "CPI, GDP, lãi suất: nhập tay (manual_macro.json)",
+   "Chỉ số VN: SSI iBoard",
+   "Giao dịch khối ngoại: SSI iBoard",
+   "Lọc cổ phiếu: TradingView + SSI (rổ VN30)",
+   "Vùng giá & chiến lược: tự tính",
+   "Tin tức RSS: CafeF, VnExpress, Reuters (Google News)",
+   "Nhận định: quy tắc tự động"
   ],
-  "alert_pct": 4
+  "alert_pct": 3
  },
- "summary": "VN-Index tăng 9.81 điểm (+0.59%) còn 1.659,55. ",
+ "summary": "VN-Index tăng 0,59%. Khối ngoại mua ròng 158 tỷ đồng (HOSE). Phố Wall trái chiều.",
  "world": {
-  "tiles": [],
+  "tiles": [
+   {
+    "label": "Dow Jones",
+    "value": 51156.87,
+    "change": -100.45,
+    "pct": -0.2
+   },
+   {
+    "label": "S&P 500",
+    "value": 7405.98,
+    "change": 4.72,
+    "pct": 0.06
+   },
+   {
+    "label": "Nasdaq",
+    "value": 24773.02,
+    "change": 84.01,
+    "pct": 0.34
+   }
+  ],
   "rows": [
+   {
+    "label": "FPT",
+    "value": 46800.0,
+    "change": 1200.0,
+    "pct": 2.63
+   },
    {
     "label": "Nikkei 225",
     "value": 59944.73,
@@ -201,111 +342,110 @@ footer b{color:var(--ink)}
    },
    {
     "label": "FTSE 100",
-    "value": 10994.7,
-    "change": 68.2,
-    "pct": 0.62
+    "value": 11005.18,
+    "change": 78.68,
+    "pct": 0.72
    },
    {
     "label": "DAX",
-    "value": 25907.13,
-    "change": 94.45,
-    "pct": 0.37
+    "value": 25916.85,
+    "change": 104.17,
+    "pct": 0.4
    },
    {
     "label": "CAC 40",
-    "value": 8382.41,
-    "change": 16.82,
-    "pct": 0.2
+    "value": 8387.74,
+    "change": 22.15,
+    "pct": 0.26
    },
    {
     "label": "M2 Mỹ (tỷ USD)",
     "decimals": 0,
-    "_ghi_chu": "Dùng khi không kết nối được FRED. Tỷ USD; xem nhanh tại fred.stlouisfed.org/series/WM2NS hoặc TradingView mã WM2NS.",
     "value": 23306,
     "pct": 0.16,
     "sub": "tuần gần nhất"
    }
   ],
   "notes": [
-   "Lợi suất: 10Y 5,080% (+0,0bp); 30Y 5,420% (-1,0bp)"
+   "Lợi suất: 10Y 5,074% (-0,2bp); 2Y 4,832% (0,0bp); 30Y 5,415% (-0,3bp)"
   ]
  },
  "commodities": {
   "tiles": [
    {
     "label": "Brent (USD)",
-    "value": 90.67,
-    "change": -2.27,
-    "pct": -2.44
+    "value": 90.68,
+    "change": -2.26,
+    "pct": -2.43
    },
    {
     "label": "WTI (USD)",
-    "value": 82.32,
-    "change": -2.04,
-    "pct": -2.42
+    "value": 82.33,
+    "change": -2.03,
+    "pct": -2.41
    },
    {
     "label": "Vàng (USD/oz)",
-    "value": 3658.6,
-    "change": -112.3,
-    "pct": -2.98
+    "value": 3661.3,
+    "change": -109.6,
+    "pct": -2.91
    },
    {
     "label": "Bạc (USD/oz)",
-    "value": 43.67,
-    "change": -2.25,
-    "pct": -4.9
+    "value": 43.72,
+    "change": -2.21,
+    "pct": -4.81
    },
    {
     "label": "DXY",
-    "value": 105.2,
-    "change": 0.16,
-    "pct": 0.15
+    "value": 105.16,
+    "change": 0.12,
+    "pct": 0.11
    },
    {
     "label": "Bitcoin (USD)",
-    "value": 51831.94,
-    "change": -928.95,
-    "pct": -1.76
+    "value": 52347.66,
+    "change": -413.23,
+    "pct": -0.78
    }
   ],
   "rows": [
    {
     "label": "Ethereum",
-    "value": 1574.85,
-    "change": -36.1,
-    "pct": -2.24
+    "value": 1589.86,
+    "change": -21.09,
+    "pct": -1.31
    },
    {
     "label": "XRP",
-    "value": 0.82,
-    "change": -0.03,
-    "pct": -3.34
+    "value": 0.8293,
+    "change": -0.0214,
+    "pct": -2.52
    },
    {
     "label": "USD/VND",
-    "value": 26289.0,
-    "change": 89.0,
-    "pct": 0.34,
+    "value": 26073.0,
+    "change": -216.0,
+    "pct": -0.82,
     "decimals": 0
    },
    {
     "label": "EUR/USD",
-    "value": 1.08,
-    "change": -0.0,
-    "pct": -0.37,
+    "value": 1.0859,
+    "change": 0.0015,
+    "pct": 0.14,
     "decimals": 3
    },
    {
     "label": "USD/JPY",
-    "value": 161.03,
-    "change": 0.45,
-    "pct": 0.28,
+    "value": 160.48,
+    "change": -0.1,
+    "pct": -0.06,
     "decimals": 3
    }
   ],
   "notes": [
-   "Vàng SJC 140,0–143,0 triệu đồng/lượng (nguồn nhập tay)."
+   "Vàng SJC 131,5–135,5 triệu đồng/lượng (nguồn SJC)."
   ]
  },
  "vn_macro": {
@@ -360,12 +500,20 @@ footer b{color:var(--ink)}
    "change": 9.81,
    "pct": 0.59
   },
-  "index2": {
-   "label": "VN30",
-   "value": 1766.97,
-   "change": 13.73,
-   "pct": 0.78
-  },
+  "extra": [
+   {
+    "label": "VN30",
+    "value": 1766.97,
+    "change": 13.73,
+    "pct": 0.78
+   },
+   {
+    "label": "HNX-Index",
+    "value": 225.67,
+    "change": 0.83,
+    "pct": 0.37
+   }
+  ],
   "history": [
    {
     "d": "27.11",
@@ -392,54 +540,666 @@ footer b{color:var(--ink)}
     "v": 1659.55
    }
   ],
+  "bars": [
+   {
+    "date": "2026-11-06",
+    "c": 1725.36,
+    "h": 1734.42,
+    "l": 1713.46,
+    "v": 786033737.0
+   },
+   {
+    "date": "2026-11-09",
+    "c": 1714.32,
+    "h": 1728.27,
+    "l": 1701.9,
+    "v": 498610877.0
+   },
+   {
+    "date": "2026-11-10",
+    "c": 1743.07,
+    "h": 1743.07,
+    "l": 1723.81,
+    "v": 661531818.0
+   },
+   {
+    "date": "2026-11-11",
+    "c": 1746.9,
+    "h": 1751.57,
+    "l": 1734.25,
+    "v": 509344295.0
+   },
+   {
+    "date": "2026-11-12",
+    "c": 1734.75,
+    "h": 1746.82,
+    "l": 1731.91,
+    "v": 482575612.0
+   },
+   {
+    "date": "2026-11-13",
+    "c": 1734.93,
+    "h": 1737.36,
+    "l": 1724.03,
+    "v": 453533975.0
+   },
+   {
+    "date": "2026-11-16",
+    "c": 1736.89,
+    "h": 1753.01,
+    "l": 1733.71,
+    "v": 405935461.0
+   },
+   {
+    "date": "2026-11-17",
+    "c": 1726.72,
+    "h": 1735.04,
+    "l": 1713.07,
+    "v": 437458819.0
+   },
+   {
+    "date": "2026-11-18",
+    "c": 1703.01,
+    "h": 1722.58,
+    "l": 1692.42,
+    "v": 530482568.0
+   },
+   {
+    "date": "2026-11-19",
+    "c": 1689.62,
+    "h": 1702.16,
+    "l": 1683.43,
+    "v": 446323173.0
+   },
+   {
+    "date": "2026-11-20",
+    "c": 1688.79,
+    "h": 1688.79,
+    "l": 1666.41,
+    "v": 521998819.0
+   },
+   {
+    "date": "2026-11-23",
+    "c": 1697.14,
+    "h": 1698.19,
+    "l": 1671.72,
+    "v": 418845688.0
+   },
+   {
+    "date": "2026-11-25",
+    "c": 1687.45,
+    "h": 1706.16,
+    "l": 1686.05,
+    "v": 410637498.0
+   },
+   {
+    "date": "2026-11-26",
+    "c": 1629.68,
+    "h": 1677.93,
+    "l": 1622.2,
+    "v": 691586402.0
+   },
+   {
+    "date": "2026-11-27",
+    "c": 1653.9,
+    "h": 1662.83,
+    "l": 1639.23,
+    "v": 460959248.0
+   },
+   {
+    "date": "2026-11-30",
+    "c": 1652.64,
+    "h": 1666.5,
+    "l": 1638.18,
+    "v": 358222338.0
+   },
+   {
+    "date": "2026-12-01",
+    "c": 1676.07,
+    "h": 1676.07,
+    "l": 1644.71,
+    "v": 423583486.0
+   },
+   {
+    "date": "2026-12-02",
+    "c": 1669.74,
+    "h": 1689.23,
+    "l": 1665.82,
+    "v": 398073637.0
+   },
+   {
+    "date": "2026-12-03",
+    "c": 1649.74,
+    "h": 1661.18,
+    "l": 1634.41,
+    "v": 417786471.0
+   },
+   {
+    "date": "2026-12-04",
+    "c": 1659.55,
+    "h": 1661.84,
+    "l": 1644.07,
+    "v": 421524547.0
+   }
+  ],
+  "date_iso": "2026-12-04",
   "tiles": [
    {
     "label": "Khối lượng HOSE",
     "text": "422 triệu cp"
    },
    {
+    "label": "GT khớp lệnh HOSE",
+    "text": "9.081 tỷ"
+   },
+   {
     "label": "Khối ngoại",
-    "text": "-934 tỷ",
-    "sub": "bán ròng",
-    "tone": "down"
+    "text": "+158 tỷ",
+    "sub": "mua ròng",
+    "tone": "up"
    }
   ],
   "footnote": "",
+  "status": "closed",
+  "status_text": "Đóng cửa phiên 04.12.2026",
+  "foreign": {
+   "total": 158.3,
+   "buy": [
+    {
+     "code": "FPT",
+     "value": 169.2
+    },
+    {
+     "code": "TCB",
+     "value": 94.7
+    },
+    {
+     "code": "MBB",
+     "value": 77.6
+    }
+   ],
+   "sell": [
+    {
+     "code": "HDB",
+     "value": -142.9
+    },
+    {
+     "code": "STB",
+     "value": -47.0
+    },
+    {
+     "code": "VPL",
+     "value": -33.3
+    }
+   ],
+   "as_of": "2026-12-04",
+   "scope": "HOSE",
+   "src": "SSI iBoard",
+   "stale": false
+  },
   "foreign_buy": [
    {
-    "code": "MSN",
-    "value": 120
+    "code": "FPT",
+    "value": 169.2
    },
    {
-    "code": "BSR",
-    "value": 80
+    "code": "TCB",
+    "value": 94.7
    },
    {
-    "code": "VIB",
-    "value": 60
+    "code": "MBB",
+    "value": 77.6
    }
   ],
   "foreign_sell": [
    {
-    "code": "PNJ",
-    "value": -399
+    "code": "HDB",
+    "value": -142.9
+   },
+   {
+    "code": "STB",
+    "value": -47.0
+   },
+   {
+    "code": "VPL",
+    "value": -33.3
+   }
+  ],
+  "value": 9081.0,
+  "breadth": {
+   "up": 156,
+   "down": 149,
+   "flat": 107
+  }
+ },
+ "stocks": {
+  "exchange": "HOSE",
+  "streak_days": 2,
+  "streak_pct": 3.0,
+  "min_value_bn": 1.0,
+  "streak": [
+   {
+    "code": "CMG",
+    "close": 19400,
+    "days": [
+     6.76,
+     6.89
+    ],
+    "d": 6.89,
+    "w": 22.01,
+    "m": 10.86,
+    "value": 40.9
+   },
+   {
+    "code": "KLB",
+    "close": 15450,
+    "days": [
+     6.64,
+     6.92
+    ],
+    "d": 6.92,
+    "w": 34.93,
+    "m": 50,
+    "value": 20.5
+   },
+   {
+    "code": "ELC",
+    "close": 11000,
+    "days": [
+     6.0,
+     3.77
+    ],
+    "d": 3.77,
+    "w": 13.05,
+    "m": 4.76,
+    "value": 16.3
+   },
+   {
+    "code": "BWE",
+    "close": 45100,
+    "days": [
+     5.84,
+     3.68
+    ],
+    "d": 3.68,
+    "w": 10.27,
+    "m": 8.81,
+    "value": 43.9
+   }
+  ],
+  "streak_total": 4,
+  "group_name": "VN30",
+  "group": [
+   {
+    "code": "MCH",
+    "close": 133000,
+    "days": [
+     -1.01,
+     3.91
+    ],
+    "d": 3.91,
+    "w": 0.83,
+    "m": 1.14,
+    "value": 81.5
+   },
+   {
+    "code": "SSB",
+    "close": 15450,
+    "days": [
+     -6.25,
+     3.0
+    ],
+    "d": 3.0,
+    "w": 3.69,
+    "m": 3,
+    "value": 31.9
+   },
+   {
+    "code": "FPT",
+    "close": 46800,
+    "days": [
+     1.11,
+     2.63
+    ],
+    "d": 2.63,
+    "w": 6.85,
+    "m": -7.51,
+    "value": 838.8
+   },
+   {
+    "code": "MWG",
+    "close": 69100,
+    "days": [
+     -1.75,
+     2.37
+    ],
+    "d": 2.37,
+    "w": 2.37,
+    "m": -4.82,
+    "value": 370.9
    },
    {
     "code": "TCB",
-    "value": -111
+    "close": 21400,
+    "days": [
+     -0.94,
+     1.9
+    ],
+    "d": 1.9,
+    "w": 8.63,
+    "m": 0,
+    "value": 340.1
+   },
+   {
+    "code": "STB",
+    "close": 70800,
+    "days": [
+     -2.8,
+     1.87
+    ],
+    "d": 1.87,
+    "w": 3.06,
+    "m": 6.15,
+    "value": 212.1
+   },
+   {
+    "code": "GAS",
+    "close": 72000,
+    "days": [
+     -1.66,
+     1.55
+    ],
+    "d": 1.55,
+    "w": 5.88,
+    "m": -4.26,
+    "value": 41.9
+   },
+   {
+    "code": "BSR",
+    "close": 23500,
+    "days": [
+     -1.07,
+     1.29
+    ],
+    "d": 1.29,
+    "w": 4.21,
+    "m": -10.65,
+    "value": 177.8
+   },
+   {
+    "code": "ACB",
+    "close": 20100,
+    "days": [
+     -2.46,
+     1.26
+    ],
+    "d": 1.26,
+    "w": 3.08,
+    "m": -0.99,
+    "value": 107.8
+   },
+   {
+    "code": "GVR",
+    "close": 28350,
+    "days": [
+     -1.75,
+     1.25
+    ],
+    "d": 1.25,
+    "w": 5.19,
+    "m": -4.87,
+    "value": 33.7
+   },
+   {
+    "code": "VCB",
+    "close": 49800,
+    "days": [
+     -0.61,
+     1.22
+    ],
+    "d": 1.22,
+    "w": 1.53,
+    "m": -7.43,
+    "value": 166.2
+   },
+   {
+    "code": "BID",
+    "close": 29900,
+    "days": [
+     -1.0,
+     1.01
+    ],
+    "d": 1.01,
+    "w": 2.57,
+    "m": -5.97,
+    "value": 123.9
+   },
+   {
+    "code": "MSN",
+    "close": 67600,
+    "days": [
+     -1.76,
+     0.9
+    ],
+    "d": 0.9,
+    "w": -0.15,
+    "m": -2.45,
+    "value": 252.6
+   },
+   {
+    "code": "MBB",
+    "close": 18500,
+    "days": [
+     -1.08,
+     0.82
+    ],
+    "d": 0.82,
+    "w": 4.52,
+    "m": -2.12,
+    "value": 161.0
+   },
+   {
+    "code": "VPB",
+    "close": 20350,
+    "days": [
+     0.5,
+     0.74
+    ],
+    "d": 0.74,
+    "w": 2.78,
+    "m": -4.24,
+    "value": 469.8
    },
    {
     "code": "HDB",
-    "value": -89
+    "close": 21100,
+    "days": [
+     -0.94,
+     0.48
+    ],
+    "d": 0.48,
+    "w": -1.4,
+    "m": -3.21,
+    "value": 808.8
+   },
+   {
+    "code": "SAB",
+    "close": 44000,
+    "days": [
+     -0.45,
+     0.34
+    ],
+    "d": 0.34,
+    "w": 0,
+    "m": 4.76,
+    "value": 26.5
+   },
+   {
+    "code": "SSI",
+    "close": 18800,
+    "days": [
+     -1.06,
+     0.27
+    ],
+    "d": 0.27,
+    "w": -1.31,
+    "m": -2.34,
+    "value": 268.1
+   },
+   {
+    "code": "TCX",
+    "close": 27300,
+    "days": [
+     0.0,
+     0.18
+    ],
+    "d": 0.18,
+    "w": 2.06,
+    "m": 2.63,
+    "value": 35.7
+   },
+   {
+    "code": "CTG",
+    "close": 30100,
+    "days": [
+     -0.99,
+     0.17
+    ],
+    "d": 0.17,
+    "w": 2.21,
+    "m": 0.17,
+    "value": 79.5
+   },
+   {
+    "code": "VJC",
+    "close": 132200,
+    "days": [
+     -0.68,
+     0.15
+    ],
+    "d": 0.15,
+    "w": -0.75,
+    "m": 0.76,
+    "value": 87.2
+   },
+   {
+    "code": "VHM",
+    "close": 55000,
+    "days": [
+     -6.78,
+     0.0
+    ],
+    "d": 0.0,
+    "w": -7.25,
+    "m": -11.15,
+    "value": 294.8
+   },
+   {
+    "code": "VIC",
+    "close": 236000,
+    "days": [
+     -0.72,
+     0.0
+    ],
+    "d": 0.0,
+    "w": 0.85,
+    "m": 1.51,
+    "value": 250.2
+   },
+   {
+    "code": "VPL",
+    "close": 95300,
+    "days": [
+     0.0,
+     0.0
+    ],
+    "d": 0.0,
+    "w": 2.47,
+    "m": 5.77,
+    "value": 56.4
+   },
+   {
+    "code": "LPB",
+    "close": 33500,
+    "days": [
+     -2.04,
+     -0.15
+    ],
+    "d": -0.15,
+    "w": 3.4,
+    "m": -4.29,
+    "value": 251.8
+   },
+   {
+    "code": "HPG",
+    "close": 20000,
+    "days": [
+     0.25,
+     -0.5
+    ],
+    "d": -0.5,
+    "w": 1.52,
+    "m": -5.44,
+    "value": 415.5
+   },
+   {
+    "code": "VIB",
+    "close": 13100,
+    "days": [
+     -0.38,
+     -0.76
+    ],
+    "d": -0.76,
+    "w": 0.38,
+    "m": -5.76,
+    "value": 146.1
+   },
+   {
+    "code": "SHB",
+    "close": 10200,
+    "days": [
+     0.0,
+     -0.97
+    ],
+    "d": -0.97,
+    "w": 0.99,
+    "m": -2.39,
+    "value": 206.7
+   },
+   {
+    "code": "VRE",
+    "close": 23500,
+    "days": [
+     -1.24,
+     -1.26
+    ],
+    "d": -1.26,
+    "w": 2.17,
+    "m": 1.95,
+    "value": 86.0
+   },
+   {
+    "code": "VNM",
+    "close": 54500,
+    "days": [
+     1.66,
+     -1.27
+    ],
+    "d": -1.27,
+    "w": 2.83,
+    "m": -3.71,
+    "value": 107.7
    }
-  ]
+  ],
+  "as_of": "2026-12-04",
+  "status": "closed"
  },
  "strategy": {
-  "support": "1.730 (gần); vùng 1.715–1.730",
-  "resistance": "1.775; mốc 1.780",
-  "sectors": "",
-  "risk": "",
-  "events": "Biên bản FOMC (08.10), biên bản ECB (08.10)."
+  "support": "1.648,47 (S1) · 1.637,38 (S2) · đáy 20 phiên 1.622,20",
+  "resistance": "1.666,24 (R1) · 1.672,92 (R2) · đỉnh 20 phiên 1.753,01",
+  "trend": "Đóng cửa dưới MA20 (1.696,01)",
+  "method": "Tự tính từ VN-Index phiên 04.12: pivot (S/R), đỉnh/đáy và MA 20 phiên.",
+  "events": []
  },
  "news": [
   {
@@ -490,14 +1250,597 @@ footer b{color:var(--ink)}
  ],
  "takeaways": [
   {
-   "title": "VN-Index tăng 0.59%.",
-   "body": "Đóng cửa 1.659,55 điểm, tăng 9.81 điểm so với phiên trước."
+   "title": "VN-Index tăng 0,59%.",
+   "body": "Đóng cửa 1.659,55 điểm (+9,81 điểm); VN30 +0,78%; HNX-Index +0,37%; giá trị khớp lệnh HOSE 9.081 tỷ đồng; 156 mã tăng / 149 mã giảm."
   },
   {
-   "title": "Khối ngoại bán ròng tập trung.",
-   "body": "Bán ròng mạnh nhất: PNJ (-399 tỷ), TCB (-111 tỷ), HDB (-89 tỷ)."
+   "title": "Khối ngoại mua ròng 158 tỷ đồng (HOSE).",
+   "body": "Mua ròng mạnh FPT (+169), TCB (+95), MBB (+78); bán ròng mạnh HDB (-143), STB (-47), VPL (-33) (tỷ đồng)."
+  },
+  {
+   "title": "Phố Wall trái chiều.",
+   "body": "Dow Jones -0,20%, S&P 500 +0,06%, Nasdaq +0,34%. Biến động mạnh (≥3%): KOSPI -5,01%, Bạc (USD/oz) -4,81%."
   }
- ]
+ ],
+ "cards": {
+  "world": [
+   {
+    "block": "world_indices",
+    "title": "Chỉ số Mỹ (3 ô lớn)",
+    "card": "world",
+    "provider": "yahoo",
+    "ok": true,
+    "src": "TradingView + Yahoo Finance",
+    "error": null,
+    "as_of": "2026-12-03",
+    "warn": null,
+    "stale": false
+   },
+   {
+    "block": "world_other",
+    "title": "Chỉ số châu Á, châu Âu",
+    "card": "world",
+    "provider": "yahoo",
+    "ok": true,
+    "src": "Yahoo Finance",
+    "error": null,
+    "as_of": "2026-12-04",
+    "warn": null,
+    "stale": false
+   },
+   {
+    "block": "us_rates",
+    "title": "Lợi suất TPCP Mỹ",
+    "card": "world",
+    "provider": "yahoo",
+    "ok": true,
+    "src": "Yahoo Finance",
+    "error": null,
+    "as_of": "2026-12-04",
+    "warn": null,
+    "stale": false
+   },
+   {
+    "block": "us_m2",
+    "title": "Cung tiền M2 Mỹ",
+    "card": "world",
+    "provider": "fred",
+    "ok": true,
+    "src": "nhập tay",
+    "error": null,
+    "as_of": null,
+    "warn": [
+     "csv: ReadTimeout"
+    ],
+    "stale": false
+   }
+  ],
+  "commodities": [
+   {
+    "block": "commodities",
+    "title": "Hàng hoá (ô lớn)",
+    "card": "commodities",
+    "provider": "yahoo",
+    "ok": true,
+    "src": "Yahoo Finance",
+    "error": null,
+    "as_of": "2026-12-04",
+    "warn": null,
+    "stale": false
+   },
+   {
+    "block": "crypto",
+    "title": "Tiền số",
+    "card": "commodities",
+    "provider": "yahoo",
+    "ok": true,
+    "src": "Yahoo Finance",
+    "error": null,
+    "as_of": "2026-12-04",
+    "warn": null,
+    "stale": false
+   },
+   {
+    "block": "fx_world",
+    "title": "Tỷ giá quốc tế",
+    "card": "commodities",
+    "provider": "yahoo",
+    "ok": true,
+    "src": "TradingView + Yahoo Finance",
+    "error": null,
+    "as_of": "2026-12-04",
+    "warn": null,
+    "stale": false
+   },
+   {
+    "block": "vn_gold",
+    "title": "Vàng SJC trong nước",
+    "card": "commodities",
+    "provider": "sjc",
+    "ok": true,
+    "src": "SJC",
+    "error": null,
+    "as_of": null,
+    "warn": null,
+    "stale": false
+   }
+  ],
+  "vn_macro": [
+   {
+    "block": "vn_fx",
+    "title": "Tỷ giá USD/VND",
+    "card": "vn_macro",
+    "provider": "vietcombank",
+    "ok": true,
+    "src": "Vietcombank",
+    "error": null,
+    "as_of": null,
+    "warn": null,
+    "stale": false
+   },
+   {
+    "block": "vn_macro_manual",
+    "title": "CPI, GDP, lãi suất",
+    "card": "vn_macro",
+    "provider": "manual",
+    "ok": true,
+    "src": "nhập tay (manual_macro.json)",
+    "error": null,
+    "as_of": null,
+    "warn": null,
+    "stale": false
+   }
+  ],
+  "vn_market": [
+   {
+    "block": "vn_index",
+    "title": "Chỉ số VN",
+    "card": "vn_market",
+    "provider": "auto",
+    "ok": true,
+    "src": "SSI iBoard",
+    "error": null,
+    "as_of": "2026-12-04",
+    "warn": null,
+    "stale": false
+   }
+  ],
+  "foreign": [
+   {
+    "block": "vn_foreign",
+    "title": "Giao dịch khối ngoại",
+    "card": "foreign",
+    "provider": "auto",
+    "ok": true,
+    "src": "SSI iBoard",
+    "error": null,
+    "as_of": "2026-12-04",
+    "warn": null,
+    "stale": false
+   },
+   {
+    "block": "strategy",
+    "title": "Vùng giá & chiến lược",
+    "card": "foreign",
+    "provider": "auto",
+    "ok": true,
+    "src": "tự tính",
+    "error": null,
+    "as_of": null,
+    "warn": null,
+    "stale": false
+   }
+  ],
+  "stocks": [
+   {
+    "block": "stocks",
+    "title": "Lọc cổ phiếu",
+    "card": "stocks",
+    "provider": "tradingview",
+    "ok": true,
+    "src": "TradingView + SSI (rổ VN30)",
+    "error": null,
+    "as_of": null,
+    "warn": null,
+    "stale": false
+   }
+  ],
+  "takeaways": [
+   {
+    "block": "takeaways",
+    "title": "Nhận định",
+    "card": "takeaways",
+    "provider": "rules",
+    "ok": true,
+    "src": "quy tắc tự động",
+    "error": null,
+    "as_of": null,
+    "warn": null,
+    "stale": false
+   }
+  ],
+  "news": [
+   {
+    "block": "news",
+    "title": "Tin tức RSS",
+    "card": "news",
+    "provider": "rss",
+    "ok": true,
+    "src": "CafeF, VnExpress, Reuters (Google News)",
+    "error": null,
+    "as_of": null,
+    "warn": null,
+    "stale": false
+   }
+  ]
+ },
+ "config": {
+  "_huong_dan": "Có thể sửa trực tiếp ở đây hoặc bấm ⚙ Nguồn trên từng card của trang web. Danh mục provider hợp lệ: CATALOG trong fetch_data.py.",
+  "alert_pct": 3,
+  "_alert_pct": "Ngưỡng % biến động để highlight đậm",
+  "repo": "tronghiephcmut/finance-tips",
+  "workflow": "update.yml",
+  "_repo": "Repo GitHub và file workflow mà nút 'Cập nhật ngay' trên trang sẽ gọi",
+  "world_indices": {
+   "provider": "yahoo",
+   "symbols": {
+    "Dow Jones": "^DJI",
+    "S&P 500": "^GSPC",
+    "Nasdaq": "^IXIC",
+    "FPT": {
+     "src": "tradingview",
+     "code": "HOSE:FPT"
+    }
+   }
+  },
+  "world_other": {
+   "provider": "yahoo",
+   "symbols": {
+    "Nikkei 225": "^N225",
+    "KOSPI": "^KS11",
+    "Hang Seng": "^HSI",
+    "Shanghai": "000001.SS",
+    "FTSE 100": "^FTSE",
+    "DAX": "^GDAXI",
+    "CAC 40": "^FCHI"
+   }
+  },
+  "us_rates": {
+   "provider": "yahoo",
+   "symbols": {
+    "10Y": "^TNX",
+    "2Y": "2YY=F",
+    "30Y": "^TYX"
+   }
+  },
+  "us_m2": {
+   "provider": "fred",
+   "series": "WM2NS",
+   "label": "M2 Mỹ (tỷ USD)",
+   "api_key": "",
+   "timeout": 20,
+   "_ghi_chu": "api_key miễn phí tại fred.stlouisfed.org/docs/api/api_key.html; để trống thì thử CSV rồi lấy số tay"
+  },
+  "commodities": {
+   "provider": "yahoo",
+   "symbols": {
+    "Brent (USD)": "BZ=F",
+    "WTI (USD)": "CL=F",
+    "Vàng (USD/oz)": "GC=F",
+    "Bạc (USD/oz)": "SI=F",
+    "DXY": "DX-Y.NYB",
+    "Bitcoin (USD)": "BTC-USD"
+   }
+  },
+  "crypto": {
+   "provider": "yahoo",
+   "symbols": {
+    "Ethereum": "ETH-USD",
+    "XRP": "XRP-USD"
+   }
+  },
+  "fx_world": {
+   "provider": "yahoo",
+   "symbols": {
+    "USD/VND": {
+     "src": "tradingview",
+     "code": "FX_IDC:USDVND"
+    },
+    "EUR/USD": "EURUSD=X",
+    "USD/JPY": "JPY=X"
+   }
+  },
+  "vn_index": {
+   "provider": "auto",
+   "symbol": "VNINDEX",
+   "extra": [
+    "VN30",
+    "HNXINDEX"
+   ],
+   "history_days": 6,
+   "lookback": 20,
+   "order": [
+    "ssi",
+    "vndirect",
+    "tcbs",
+    "vietcap"
+   ],
+   "_ghi_chu": "provider \"vnstock\" + \"source\": \"VCI\" nếu đã cài vnstock. TCBS/Vietcap đang lỗi (12/2026), để cuối danh sách."
+  },
+  "vn_foreign": {
+   "provider": "auto",
+   "top": 3,
+   "exchanges": [
+    "hose"
+   ],
+   "order": [
+    "ssi",
+    "previous",
+    "manual"
+   ]
+  },
+  "vn_fx": {
+   "provider": "vietcombank"
+  },
+  "vn_gold": {
+   "provider": "sjc",
+   "order": [
+    "btmc",
+    "sjc",
+    "pnj",
+    "manual"
+   ],
+   "_ghi_chu": "sjc chặn IP nước ngoài; chạy trên GitHub nên để btmc trước nếu muốn nhanh hơn"
+  },
+  "vn_macro_manual": {
+   "provider": "manual",
+   "file": "manual_macro.json"
+  },
+  "stocks": {
+   "provider": "tradingview",
+   "exchange": "HOSE",
+   "streak_days": 2,
+   "streak_pct": 3,
+   "min_value_bn": 1,
+   "max_items": 20,
+   "group": "VN30",
+   "_ghi_chu": "Chuỗi tăng: mã tăng ≥ streak_pct% liên tiếp streak_days phiên, GTGD phiên gần nhất ≥ min_value_bn tỷ đồng (lọc mã ít thanh khoản). group: rổ hiển thị % ngày/tuần/tháng."
+  },
+  "strategy": {
+   "provider": "auto",
+   "lookback": 20,
+   "manual_max_age_days": 7
+  },
+  "news": {
+   "provider": "rss",
+   "max_per_feed": 3,
+   "feeds": [
+    {
+     "name": "CafeF",
+     "url": "https://cafef.vn/thi-truong-chung-khoan.rss"
+    },
+    {
+     "name": "VnExpress",
+     "url": "https://vnexpress.net/rss/kinh-doanh.rss"
+    },
+    {
+     "name": "Reuters (Google News)",
+     "url": "https://news.google.com/rss/search?q=site:reuters.com+markets&hl=en"
+    }
+   ]
+  },
+  "takeaways": {
+   "provider": "rules"
+  },
+  "_takeaways_options": "rules = sinh tự động theo quy tắc, không tốn API. Đổi thành \"claude\" nếu muốn dùng LLM (cần ANTHROPIC_API_KEY, model haiku, 1 lần/ngày)."
+ },
+ "catalog": {
+  "blocks": {
+   "world_indices": {
+    "card": "world",
+    "kind": "quotes",
+    "title": "Chỉ số Mỹ (3 ô lớn)",
+    "providers": [
+     "yahoo",
+     "cnbc",
+     "tradingview"
+    ],
+    "hint": "Mỗi mã chọn nguồn riêng. Yahoo: ^DJI, ^GSPC, GC=F, EURUSD=X (finance.yahoo.com). CNBC: .DJI, .SPX, .IXIC, .N225, @GC.1, @LCO.1, EUR= (cnbc.com/quotes). TradingView: SÀN:MÃ như FX_IDC:USDVND, SP:SPX, TVC:GOLD, HOSE:FPT (phần sau tradingview.com/symbols/, đổi '-' thành ':'). URL: dán link trang/API, 'Giá' = đường dẫn JSON ($.data.price) hoặc regex có 1 nhóm (...); '% thay đổi' tuỳ chọn. Trang chặn truy cập tự động (investing.com, marketwatch) không dùng được. Thử trước trên máy: python fetch_data.py --test-url URL --price MẪU"
+   },
+   "world_other": {
+    "card": "world",
+    "kind": "quotes",
+    "title": "Chỉ số châu Á, châu Âu",
+    "providers": [
+     "yahoo",
+     "cnbc",
+     "tradingview"
+    ],
+    "hint": "Mỗi mã chọn nguồn riêng. Yahoo: ^DJI, ^GSPC, GC=F, EURUSD=X (finance.yahoo.com). CNBC: .DJI, .SPX, .IXIC, .N225, @GC.1, @LCO.1, EUR= (cnbc.com/quotes). TradingView: SÀN:MÃ như FX_IDC:USDVND, SP:SPX, TVC:GOLD, HOSE:FPT (phần sau tradingview.com/symbols/, đổi '-' thành ':'). URL: dán link trang/API, 'Giá' = đường dẫn JSON ($.data.price) hoặc regex có 1 nhóm (...); '% thay đổi' tuỳ chọn. Trang chặn truy cập tự động (investing.com, marketwatch) không dùng được. Thử trước trên máy: python fetch_data.py --test-url URL --price MẪU"
+   },
+   "us_rates": {
+    "card": "world",
+    "kind": "quotes",
+    "title": "Lợi suất TPCP Mỹ",
+    "providers": [
+     "yahoo",
+     "cnbc",
+     "tradingview"
+    ],
+    "hint": "Mỗi mã chọn nguồn riêng. Yahoo: ^DJI, ^GSPC, GC=F, EURUSD=X (finance.yahoo.com). CNBC: .DJI, .SPX, .IXIC, .N225, @GC.1, @LCO.1, EUR= (cnbc.com/quotes). TradingView: SÀN:MÃ như FX_IDC:USDVND, SP:SPX, TVC:GOLD, HOSE:FPT (phần sau tradingview.com/symbols/, đổi '-' thành ':'). URL: dán link trang/API, 'Giá' = đường dẫn JSON ($.data.price) hoặc regex có 1 nhóm (...); '% thay đổi' tuỳ chọn. Trang chặn truy cập tự động (investing.com, marketwatch) không dùng được. Thử trước trên máy: python fetch_data.py --test-url URL --price MẪU"
+   },
+   "us_m2": {
+    "card": "world",
+    "kind": "fred",
+    "title": "Cung tiền M2 Mỹ",
+    "providers": [
+     "fred"
+    ],
+    "hint": "Mã series trên fred.stlouisfed.org. Lỗi thì dùng số nhập tay us_m2 trong manual_macro.json."
+   },
+   "commodities": {
+    "card": "commodities",
+    "kind": "quotes",
+    "title": "Hàng hoá (ô lớn)",
+    "providers": [
+     "yahoo",
+     "cnbc",
+     "tradingview"
+    ],
+    "hint": "Mỗi mã chọn nguồn riêng. Yahoo: ^DJI, ^GSPC, GC=F, EURUSD=X (finance.yahoo.com). CNBC: .DJI, .SPX, .IXIC, .N225, @GC.1, @LCO.1, EUR= (cnbc.com/quotes). TradingView: SÀN:MÃ như FX_IDC:USDVND, SP:SPX, TVC:GOLD, HOSE:FPT (phần sau tradingview.com/symbols/, đổi '-' thành ':'). URL: dán link trang/API, 'Giá' = đường dẫn JSON ($.data.price) hoặc regex có 1 nhóm (...); '% thay đổi' tuỳ chọn. Trang chặn truy cập tự động (investing.com, marketwatch) không dùng được. Thử trước trên máy: python fetch_data.py --test-url URL --price MẪU"
+   },
+   "crypto": {
+    "card": "commodities",
+    "kind": "quotes",
+    "title": "Tiền số",
+    "providers": [
+     "yahoo",
+     "cnbc",
+     "tradingview"
+    ],
+    "hint": "Mỗi mã chọn nguồn riêng. Yahoo: ^DJI, ^GSPC, GC=F, EURUSD=X (finance.yahoo.com). CNBC: .DJI, .SPX, .IXIC, .N225, @GC.1, @LCO.1, EUR= (cnbc.com/quotes). TradingView: SÀN:MÃ như FX_IDC:USDVND, SP:SPX, TVC:GOLD, HOSE:FPT (phần sau tradingview.com/symbols/, đổi '-' thành ':'). URL: dán link trang/API, 'Giá' = đường dẫn JSON ($.data.price) hoặc regex có 1 nhóm (...); '% thay đổi' tuỳ chọn. Trang chặn truy cập tự động (investing.com, marketwatch) không dùng được. Thử trước trên máy: python fetch_data.py --test-url URL --price MẪU"
+   },
+   "fx_world": {
+    "card": "commodities",
+    "kind": "quotes",
+    "title": "Tỷ giá quốc tế",
+    "providers": [
+     "yahoo",
+     "cnbc",
+     "tradingview"
+    ],
+    "hint": "Mỗi mã chọn nguồn riêng. Yahoo: ^DJI, ^GSPC, GC=F, EURUSD=X (finance.yahoo.com). CNBC: .DJI, .SPX, .IXIC, .N225, @GC.1, @LCO.1, EUR= (cnbc.com/quotes). TradingView: SÀN:MÃ như FX_IDC:USDVND, SP:SPX, TVC:GOLD, HOSE:FPT (phần sau tradingview.com/symbols/, đổi '-' thành ':'). URL: dán link trang/API, 'Giá' = đường dẫn JSON ($.data.price) hoặc regex có 1 nhóm (...); '% thay đổi' tuỳ chọn. Trang chặn truy cập tự động (investing.com, marketwatch) không dùng được. Thử trước trên máy: python fetch_data.py --test-url URL --price MẪU"
+   },
+   "vn_gold": {
+    "card": "commodities",
+    "kind": "gold",
+    "title": "Vàng SJC trong nước",
+    "providers": [
+     "sjc"
+    ],
+    "order_options": [
+     "btmc",
+     "sjc",
+     "pnj",
+     "manual"
+    ],
+    "hint": "Thử lần lượt theo thứ tự đã bật."
+   },
+   "vn_fx": {
+    "card": "vn_macro",
+    "kind": "vn_fx",
+    "title": "Tỷ giá USD/VND",
+    "providers": [
+     "vietcombank"
+    ]
+   },
+   "vn_macro_manual": {
+    "card": "vn_macro",
+    "kind": "manual",
+    "title": "CPI, GDP, lãi suất",
+    "providers": [
+     "manual"
+    ],
+    "hint": "Không có API ổn định: sửa số trong manual_macro.json."
+   },
+   "vn_index": {
+    "card": "vn_market",
+    "kind": "vn_index",
+    "title": "Chỉ số VN",
+    "providers": [
+     "auto",
+     "vnstock"
+    ],
+    "order_options": [
+     "ssi",
+     "vndirect",
+     "tcbs",
+     "vietcap"
+    ],
+    "hint": "extra: chỉ số phụ, cách nhau dấu phẩy (VN30, HNXINDEX, HNX30, VN100). Nguồn thử lần lượt theo thứ tự đã bật."
+   },
+   "vn_foreign": {
+    "card": "foreign",
+    "kind": "vn_foreign",
+    "title": "Giao dịch khối ngoại",
+    "providers": [
+     "auto",
+     "manual",
+     "vnstock"
+    ],
+    "order_options": [
+     "ssi",
+     "previous",
+     "manual"
+    ],
+    "hint": "exchanges: hose, hnx, upcom. 'Lần cập nhật trước' giữ số phiên gần nhất khi SSI chưa có dữ liệu (ghi rõ ngày)."
+   },
+   "strategy": {
+    "card": "foreign",
+    "kind": "strategy",
+    "title": "Vùng giá & chiến lược",
+    "providers": [
+     "auto",
+     "manual"
+    ],
+    "hint": "auto: tự tính pivot, đỉnh/đáy, MA từ VN-Index; số nhập tay (manual_macro.json → strategy) chỉ dùng khi as_of còn mới hơn manual_max_age_days ngày."
+   },
+   "stocks": {
+    "card": "stocks",
+    "kind": "stocks",
+    "title": "Lọc cổ phiếu",
+    "providers": [
+     "tradingview"
+    ],
+    "hint": "Chuỗi tăng: mã tăng ≥ streak_pct % trong streak_days phiên liên tiếp, GTGD phiên gần nhất ≥ min_value_bn tỷ. group: rổ hiển thị % ngày/tuần/tháng (VN30, VN100, VNMID…). exchange: HOSE, HNX, UPCOM."
+   },
+   "takeaways": {
+    "card": "takeaways",
+    "kind": "takeaways",
+    "title": "Nhận định",
+    "providers": [
+     "rules",
+     "claude"
+    ],
+    "hint": "rules: miễn phí, sinh theo quy tắc. claude: cần secret ANTHROPIC_API_KEY trên GitHub."
+   },
+   "news": {
+    "card": "news",
+    "kind": "news",
+    "title": "Tin tức RSS",
+    "providers": [
+     "rss"
+    ],
+    "hint": "Thêm/bớt nguồn tin: tên + đường dẫn RSS. Google News: https://news.google.com/rss/search?q=site:bloomberg.com+markets&hl=en"
+   }
+  },
+  "providers": {
+   "yahoo": "Yahoo Finance",
+   "cnbc": "CNBC",
+   "tradingview": "TradingView",
+   "url": "URL tuỳ chỉnh",
+   "fred": "FRED",
+   "vietcombank": "Vietcombank",
+   "rss": "RSS",
+   "auto": "Tự động (thử theo thứ tự)",
+   "sjc": "Tự động (thử theo thứ tự)",
+   "vnstock": "vnstock",
+   "manual": "Nhập tay",
+   "rules": "Quy tắc (miễn phí)",
+   "claude": "Claude API"
+  },
+  "options": {
+   "ssi": "SSI iBoard",
+   "vndirect": "VNDirect",
+   "tcbs": "TCBS",
+   "vietcap": "Vietcap",
+   "previous": "lần cập nhật trước",
+   "manual": "nhập tay",
+   "sjc": "SJC",
+   "btmc": "Bảo Tín Minh Châu",
+   "pnj": "PNJ"
+  }
+ }
 }
 </script>
 <!-- DATA_END -->
@@ -515,12 +1858,12 @@ footer b{color:var(--ink)}
   const fmt = (n, d=2) => (n==null||isNaN(n)) ? '—' : Number(n).toLocaleString('vi-VN',{minimumFractionDigits:d,maximumFractionDigits:d});
   const sign = n => n>0?'+':'';
   const tone = n => n>0?'up':(n<0?'down':'');
-  const ALERT = D.meta?.alert_pct ?? 4;          // ngưỡng highlight, chỉnh trong meta.alert_pct
+  const ddmm = iso => /^\d{4}-\d{2}-\d{2}/.test(iso||'') ? `${iso.slice(8,10)}.${iso.slice(5,7)}` : (iso||'');
+  const LS = { get:k=>{try{return localStorage.getItem(k)}catch(e){return null}}, set:(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}} };
+  // Ngưỡng highlight: chỉnh trong ⚙ Cài đặt (hoặc alert_pct trong sources.json)
+  const alertPct = () => Number(LS.get('bt_alert') ?? D.config?.alert_pct ?? D.meta?.alert_pct ?? 3);
+  let ALERT = alertPct();
   const hot = p => (p!=null && Math.abs(p) >= ALERT) ? ' hot' : '';
-
-  $('m-date').textContent = D.meta?.date || '';
-  $('m-meta').textContent = D.meta?.note || '';
-  $('summary').textContent = D.summary || '';
 
   function tiles(id, arr){
     $(id).innerHTML = (arr||[]).map(t=>{
@@ -540,80 +1883,464 @@ footer b{color:var(--ink)}
     }).join('');
   }
   function notes(id, arr){ $(id).innerHTML = (arr||[]).map(n=>`<li>${esc(n)}</li>`).join(''); }
+  const chgTxt = i => `${sign(i.change)}${fmt(i.change)} (${sign(i.pct)}${fmt(i.pct)}%)`;
 
-  tiles('world-tiles', D.world?.tiles); rowsR('world-rows', D.world?.rows); notes('world-notes', D.world?.notes);
-  tiles('cmd-tiles', D.commodities?.tiles); rowsR('cmd-rows', D.commodities?.rows); notes('cmd-notes', D.commodities?.notes);
-  tiles('vnm-tiles', D.vn_macro?.tiles); rowsR('vnm-rows', D.vn_macro?.rows); notes('vnm-notes', D.vn_macro?.notes);
+  function render(){
+    ALERT = alertPct();
+    $('m-date').textContent = D.meta?.date || '';
+    $('m-meta').textContent = D.meta?.note || '';
+    $('summary').textContent = D.summary || '';
 
-  const M = D.vn_market || {};
-  if (M.index){
-    $('vn-value').textContent = fmt(M.index.value);
-    $('vn-value').className = 'big ' + tone(M.index.change);
-    $('vn-chg').textContent = `${sign(M.index.change)}${fmt(M.index.change)} (${sign(M.index.pct)}${fmt(M.index.pct)}%)`;
-    $('vn-chg').className = 'chg ' + tone(M.index.change) + hot(M.index.pct);
-    $('vn-sub').textContent = `${M.index.label||'VN-Index'}, phiên ${D.meta?.date||''}`;
+    tiles('world-tiles', D.world?.tiles); rowsR('world-rows', D.world?.rows); notes('world-notes', D.world?.notes);
+    tiles('cmd-tiles', D.commodities?.tiles); rowsR('cmd-rows', D.commodities?.rows); notes('cmd-notes', D.commodities?.notes);
+    tiles('vnm-tiles', D.vn_macro?.tiles); rowsR('vnm-rows', D.vn_macro?.rows); notes('vnm-notes', D.vn_macro?.notes);
+
+    const M = D.vn_market || {};
+    if (M.index){
+      $('vn-value').textContent = fmt(M.index.value);
+      $('vn-value').className = 'big ' + tone(M.index.change);
+      $('vn-chg').textContent = chgTxt(M.index);
+      $('vn-chg').className = 'chg ' + tone(M.index.change) + hot(M.index.pct);
+      $('vn-sub').textContent = `${M.index.label||'VN-Index'} · ${M.status_text || ('phiên ' + (D.meta?.date||''))}`;
+    }
+    const H = M.history || [];
+    if (H.length > 1){
+      const vs = H.map(h=>h.v), min=Math.min(...vs), max=Math.max(...vs), rng=(max-min)||1;
+      const W=240, Hh=64, px=i=>12+i*(W-24)/(H.length-1), py=v=>Hh-14-((v-min)/rng)*(Hh-24);
+      let out='';
+      for(let i=1;i<H.length;i++)
+        out += `<line x1="${px(i-1)}" y1="${py(vs[i-1])}" x2="${px(i)}" y2="${py(vs[i])}" stroke="var(--${vs[i]>=vs[i-1]?'up':'down'})" stroke-width="2" stroke-linecap="round"/>`;
+      H.forEach((h,i)=>{ out += `<circle cx="${px(i)}" cy="${py(h.v)}" r="2.4" fill="var(--${i>0&&vs[i]<vs[i-1]?'down':'up'})"><title>${esc(h.d)}: ${fmt(h.v)}</title></circle>
+        <text x="${px(i)}" y="${Hh-3}" font-size="8" text-anchor="middle" fill="var(--muted)">${esc(h.d)}</text>`; });
+      $('spark').innerHTML = out;
+    }
+    const extra = M.extra || (M.index2 ? [M.index2] : []);
+    $('vn-idx2').innerHTML = extra.map(i=>`<span>${esc(i.label)}: <b>${fmt(i.value)}</b> <span class="${tone(i.change)}${hot(i.pct)}" style="font-weight:700">${chgTxt(i)}</span>${i.date?` <span class="warn">(${esc(ddmm(i.date))})</span>`:''}</span>`).join('');
+    tiles('vn-tiles', M.tiles);
+    if (M.breadth){
+      const b=M.breadth, t=(b.up+b.down+(b.flat||0))||1;
+      $('breadth').innerHTML = `<div style="font-size:12px;font-weight:600">Độ rộng HOSE: <span class="up">${b.up} tăng</span> / <span class="down">${b.down} giảm</span>${b.flat!=null?` / <span style="color:var(--muted)">${b.flat} đứng giá</span>`:''}</div>
+        <div class="bar"><i style="width:${b.up/t*100}%;background:var(--up)"></i><i style="width:${(b.flat||0)/t*100}%;background:var(--line)"></i><i style="width:${b.down/t*100}%;background:var(--down)"></i></div>`;
+    }
+    $('vn-others').textContent = M.others || '';
+    $('vn-foot').textContent = M.footnote || '';
+
+    function flows(id, arr, cls){
+      const mx = Math.max(...(arr||[]).map(f=>Math.abs(f.value||0)),0);
+      $(id).innerHTML = (arr||[]).map(f=>{
+        const w = f.value!=null && mx ? Math.max(10, Math.abs(f.value)/mx*100) : 80;
+        return `<div class="flow"><span>${esc(f.code)}</span><div class="bar" style="width:${w}%;background:var(--${cls})"></div><span class="${cls}">${f.value!=null?fmt(f.value,0):(cls==='up'?'mua':'bán')}</span></div>`;
+      }).join('') || '<div class="small" style="margin:0">—</div>';
+    }
+    flows('f-buy', M.foreign_buy, 'up'); flows('f-sell', M.foreign_sell, 'down');
+    const F = M.foreign;
+    if (F){
+      $('f-sub').textContent = `Tỷ đồng · ${F.scope||'HOSE'} · phiên ${ddmm(F.as_of)||'?'}`;
+      $('f-total').innerHTML = F.total!=null ? `Giá trị ròng: <b class="${tone(F.total)}">${sign(F.total)}${fmt(F.total,0)} tỷ</b> (${F.total<0?'bán ròng':'mua ròng'})` : '';
+      $('f-foot').textContent = F.stale ? `⚠ Số liệu khối ngoại ngày ${ddmm(F.as_of)||'?'} (${F.src||''}), chưa phải phiên ${ddmm(M.date_iso)}.` : '';
+    }
+
+    const S = D.strategy || {};
+    const ev = Array.isArray(S.events) ? S.events.map(e=>`${ddmm(e.date)}: ${e.text}`).join(' · ') : S.events;
+    $('strategy').innerHTML = [['Hỗ trợ',S.support],['Kháng cự',S.resistance],['Xu hướng',S.trend],['Ngành',S.sectors],['Rủi ro',S.risk]]
+      .filter(x=>x[1]).map(([k,v])=>`<p><b>${k}:</b> ${esc(v)}</p>`).join('')
+      + (S.method ? `<div class="small" style="margin-top:2px">${esc(S.method)}</div>` : '')
+      + (ev ? `<div class="events"><b>Sự kiện tới:</b> ${esc(ev)}</div>` : '');
+
+    $('takeaways').innerHTML = (D.takeaways||[]).map((t,i)=>
+      `<div class="take"><div class="tag">0${i+1}</div><div><b>${esc(t.title)}</b> ${esc(t.body)}</div></div>`).join('');
+
+    renderStocks();
+
+    const N = (D.news||[]).slice(0, 9);
+    if (N.length) $('news').innerHTML = N.map(n=>`<li><a href="${esc(n.url)}" target="_blank" rel="noopener" title="${esc(n.title)}">${esc(n.title)}</a> <span>· ${esc(n.source)}</span></li>`).join('');
+    else $('news').innerHTML = '<li>Chưa có tin.</li>';
+
+    // Dòng nguồn cuối mỗi card
+    document.querySelectorAll('[data-src]').forEach(el=>{
+      const list = D.cards?.[el.dataset.src] || [];
+      if (!list.length){ el.style.display='none'; return; }
+      const ok = list.filter(s=>s.ok), bad = list.filter(s=>!s.ok);
+      const names = [...new Set(ok.map(s=>s.src))];
+      let h = `<svg viewBox="0 0 24 24" aria-label="Nguồn"><title>Nguồn dữ liệu</title><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg>` + names.map(n=>{
+        const st = ok.filter(s=>s.src===n && s.stale);
+        return st.length ? `<span class="stale" title="Số liệu cũ">${esc(n)} ⚠ ${esc(st.map(s=>ddmm(s.as_of)).filter(Boolean).join(', '))}</span>` : `<b>${esc(n)}</b>`;
+      }).join(' · ');
+      const warns = ok.filter(s=>s.warn).map(s=>`${s.title}: ${[].concat(s.warn).join('; ')}`);
+      if (warns.length) h += ` <span class="stale" title="${esc(warns.join('\n'))}">· ⚠ ${warns.length} cảnh báo</span>`;
+      if (bad.length) h += ' · ' + bad.map(s=>`<span class="err" title="${esc(s.error||'')}">⚠ ${esc(s.title)}: lỗi</span>`).join(' · ');
+      el.innerHTML = h; el.style.display='';
+    });
+
+    const err = (D.meta?.sources||[]).find(s=>s.startsWith('LỖI'));
+    $('foot').innerHTML = `<b>Thông tin tổng hợp, không phải khuyến nghị mua/bán.</b> Tạo lúc ${esc(fmtLocalTime(D.meta?.generated_at))}. Ngưỡng highlight ±${fmt(ALERT,1).replace(/,0$/,'')}%.`
+      + (err ? `<br><span class="down">${esc(err)}</span>` : '');
   }
-  const H = M.history || [];
-  if (H.length > 1){
-    const vs = H.map(h=>h.v), min=Math.min(...vs), max=Math.max(...vs), rng=(max-min)||1;
-    const W=240, Hh=64, px=i=>12+i*(W-24)/(H.length-1), py=v=>Hh-14-((v-min)/rng)*(Hh-24);
-    let out='';
-    for(let i=1;i<H.length;i++)
-      out += `<line x1="${px(i-1)}" y1="${py(vs[i-1])}" x2="${px(i)}" y2="${py(vs[i])}" stroke="var(--${vs[i]>=vs[i-1]?'up':'down'})" stroke-width="2" stroke-linecap="round"/>`;
-    H.forEach((h,i)=>{ out += `<circle cx="${px(i)}" cy="${py(h.v)}" r="2.4" fill="var(--${i>0&&vs[i]<vs[i-1]?'down':'up'})"/>
-      <text x="${px(i)}" y="${Hh-3}" font-size="8" text-anchor="middle" fill="var(--muted)">${esc(h.d)}</text>`; });
-    $('spark').innerHTML = out;
-  }
-  if (M.index2){
-    const i=M.index2;
-    $('vn-idx2').innerHTML = `<span>${esc(i.label)}: <b>${fmt(i.value)}</b></span><span class="${tone(i.change)}${hot(i.pct)}" style="font-weight:700">${sign(i.change)}${fmt(i.change)} (${sign(i.pct)}${fmt(i.pct)}%)</span>`;
-  }
-  tiles('vn-tiles', M.tiles);
-  if (M.breadth){
-    const b=M.breadth, t=(b.up+b.down)||1;
-    $('breadth').innerHTML = `<div style="font-size:12px;font-weight:600">Độ rộng HOSE: <span class="up">${b.up} tăng</span> / <span class="down">${b.down} giảm</span></div>
-      <div class="bar"><i style="width:${b.up/t*100}%;background:var(--up)"></i><i style="width:${b.down/t*100}%;background:var(--down)"></i></div>`;
-  }
-  $('vn-others').textContent = M.others || '';
-  $('vn-foot').textContent = M.footnote || '';
 
-  function flows(id, arr, cls){
-    const mx = Math.max(...(arr||[]).map(f=>Math.abs(f.value||0)),0);
-    $(id).innerHTML = (arr||[]).map(f=>{
-      const w = f.value!=null && mx ? Math.max(10, Math.abs(f.value)/mx*100) : 80;
-      return `<div class="flow"><span>${esc(f.code)}</span><div class="bar" style="width:${w}%;background:var(--${cls})"></div><span class="${cls}">${f.value!=null?fmt(f.value,0):(cls==='up'?'mua':'bán')}</span></div>`;
-    }).join('');
+  // Cổ phiếu nổi bật: chuỗi tăng + rổ VN30 với % ngày / tuần / tháng
+  const PERIOD = {d:'Ngày', w:'Tuần', m:'Tháng'};
+  let period = LS.get('bt_period') || 'd';
+  const pc = v => v==null ? '—' : `${sign(v)}${fmt(v)}%`;
+  function renderStocks(){
+    const K = D.stocks || {};
+    if (!K.streak && !K.group){ $('stocks-card').style.display = D.cards?.stocks ? '' : 'none'; }
+    const n = K.streak_days || 2, thr = K.streak_pct ?? 3;
+    $('stk-sub').textContent = `${K.exchange||'HOSE'} · ${K.status==='intraday' ? 'tạm tính trong phiên' : 'phiên ' + ddmm(K.as_of)}`;
+    $('streak-title').innerHTML = `Tăng ≥ ${fmt(thr,0)}% ${n} phiên liên tiếp <small>· ${K.streak_total ?? 0} mã${K.min_value_bn ? ` · GTGD ≥ ${fmt(K.min_value_bn,0)} tỷ` : ''}</small>`;
+    const S = K.streak || [];
+    const dayHead = Array.from({length:n}, (_,i)=> i===n-1 ? 'Hôm nay' : `T-${n-1-i}`);
+    $('streak').innerHTML = S.length
+      ? `<table class="st"><thead><tr><th>Mã</th><th>Giá</th>${dayHead.map(x=>`<th>${x}</th>`).join('')}<th>Tuần</th><th>GTGD (tỷ)</th></tr></thead><tbody>`
+        + S.map(x=>`<tr><td>${esc(x.code)}</td><td>${fmt(x.close,0)}</td>${(x.days||[]).map(v=>`<td class="${tone(v)}"><span class="${hot(v).trim()} ${tone(v)}">${pc(v)}</span></td>`).join('')}<td class="${tone(x.w)}">${pc(x.w)}</td><td>${fmt(x.value,1)}</td></tr>`).join('')
+        + '</tbody></table>'
+      : `<div class="small" style="margin:0">Không có mã nào thoả điều kiện.</div>`;
+    $('grp-title').textContent = `${K.group_name || 'VN30'} · % ${PERIOD[period].toLowerCase()}`;
+    document.querySelectorAll('#grp-seg button').forEach(b=>{ b.classList.toggle('on', b.dataset.p===period); b.setAttribute('aria-selected', b.dataset.p===period); });
+    const G = [...(K.group||[])].sort((a,b)=>(b[period]??-1e9)-(a[period]??-1e9));
+    const mx = Math.max(...G.map(x=>Math.abs(x[period]||0)), 0.01);
+    $('grp').innerHTML = G.map(x=>{
+      const v = x[period], w = v==null ? 0 : Math.abs(v)/mx*50;
+      const bar = v==null ? '' : `<i style="${v>=0?`left:50%`:`right:50%`};width:${w}%;background:var(--${v>=0?'up':'down'})"></i>`;
+      return `<div class="gr" title="${esc(x.code)}: ngày ${pc(x.d)} · tuần ${pc(x.w)} · tháng ${pc(x.m)}"><b>${esc(x.code)}</b><div class="track">${bar}</div><span class="p ${tone(v)}"><span class="${hot(v).trim()} ${tone(v)}">${pc(v)}</span></span></div>`;
+    }).join('') || '<div class="small" style="margin:0">Chưa có dữ liệu rổ.</div>';
   }
-  flows('f-buy', M.foreign_buy, 'up'); flows('f-sell', M.foreign_sell, 'down');
-
-  const S = D.strategy || {};
-  $('strategy').innerHTML = [['Hỗ trợ',S.support],['Kháng cự',S.resistance],['Ngành',S.sectors],['Rủi ro',S.risk]]
-    .filter(x=>x[1]).map(([k,v])=>`<p><b>${k}:</b> ${esc(v)}</p>`).join('')
-    + (S.events ? `<div class="events"><b>Sự kiện tới:</b> ${esc(S.events)}</div>` : '');
-
-  $('takeaways').innerHTML = (D.takeaways||[]).map((t,i)=>
-    `<div class="take"><div class="tag">0${i+1}</div><div><b>${esc(t.title)}</b> ${esc(t.body)}</div></div>`).join('');
-
-  const N = (D.news||[]).slice(0, 8);
-  if (N.length) $('news').innerHTML = N.map(n=>`<li><a href="${esc(n.url)}" target="_blank" rel="noopener" title="${esc(n.title)}">${esc(n.title)}</a> <span>· ${esc(n.source)}</span></li>`).join('');
-  else $('news-card').style.display='none';
+  document.querySelectorAll('#grp-seg button').forEach(b=>b.onclick = () => { period = b.dataset.p; LS.set('bt_period', period); renderStocks(); });
 
   function fmtLocalTime(raw) {
     if (!raw) return '';
     let s = String(raw).trim();
-    if (/^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}$/.test(s)) {
-      s = s.replace(' ', 'T') + 'Z';
-    }
+    if (/^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}$/.test(s)) s = s.replace(' ', 'T') + 'Z';
     const d = new Date(s);
     if (isNaN(d.getTime())) return raw;
     const pad = n => String(n).padStart(2, '0');
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    return `${pad(d.getHours())}:${pad(d.getMinutes())} ${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()}`;
   }
 
-  const src = (D.meta?.sources||[]).filter(s=>!s.startsWith('LỖI'));
-  const err = (D.meta?.sources||[]).find(s=>s.startsWith('LỖI'));
-  $('foot').innerHTML = `<b>Thông tin tổng hợp, không phải khuyến nghị mua/bán.</b> Nguồn: ${esc(src.join('; '))}. Tạo lúc ${esc(fmtLocalTime(D.meta?.generated_at))}.`
-    + (err ? `<br><span class="down">${esc(err)}</span>` : '');
+  render();
+
+  /* ================================================================ GitHub: cập nhật ngay + lưu nguồn
+     Trang tĩnh không tự chạy Python được, nên nút bấm gọi GitHub Actions (workflow update.yml)
+     bằng token cá nhân lưu trong trình duyệt này (localStorage), rồi chờ trang mới được triển khai. */
+  const CFG = D.config || {};
+  const WF = CFG.workflow || 'update.yml';
+  function guessRepo(){
+    const m = location.hostname.match(/^([^.]+)\.github\.io$/);
+    const seg = location.pathname.split('/').filter(Boolean)[0];
+    return m && seg ? `${m[1]}/${seg}` : '';
+  }
+  const repo = () => LS.get('bt_repo') || CFG.repo || guessRepo();
+  const token = () => LS.get('bt_gh_token') || '';
+  const sleep = ms => new Promise(r=>setTimeout(r, ms));
+
+  function setStatus(html, cls=''){
+    const el = $('status');
+    el.className = html ? 'on ' + cls : '';
+    el.innerHTML = html || '';
+  }
+  async function gh(path, opts={}){
+    const r = await fetch(`https://api.github.com/repos/${repo()}${path}`, {
+      ...opts,
+      headers: {'Accept':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28',
+                'Authorization':`Bearer ${token()}`, ...(opts.body?{'Content-Type':'application/json'}:{})}
+    });
+    if (r.status === 204) return null;
+    const j = await r.json().catch(()=>({}));
+    if (!r.ok){
+      const hint = r.status===401 ? 'Token sai hoặc đã hết hạn.'
+        : (r.status===403||r.status===404) ? 'Token thiếu quyền (cần Actions + Contents: Read and write) hoặc sai tên repo.'
+        : '';
+      throw new Error(`GitHub ${r.status}: ${j.message||''} ${hint}`);
+    }
+    return j;
+  }
+  const b64e = s => { const b = new TextEncoder().encode(s); let o=''; for (const x of b) o += String.fromCharCode(x); return btoa(o); };
+  const b64d = s => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g,'')), c=>c.charCodeAt(0)));
+  let BRANCH = null;
+  async function branch(){ if (!BRANCH) BRANCH = (await gh('')).default_branch || 'master'; return BRANCH; }
+  async function getSources(){
+    const f = await gh(`/contents/sources.json?ref=${encodeURIComponent(await branch())}`);
+    return {json: JSON.parse(b64d(f.content)), sha: f.sha};
+  }
+  async function putSources(json, sha, message){
+    await gh('/contents/sources.json', {method:'PUT', body: JSON.stringify({
+      message, sha, branch: await branch(), content: b64e(JSON.stringify(json, null, 2) + '\n')})});
+  }
+  const SECRET = ['api_key','key','token','secret'];
+  function mergeBlock(old, nu){
+    const out = {...nu};
+    for (const [k,v] of Object.entries(old||{})){
+      if (k.startsWith('_') && !(k in out)) out[k] = v;              // giữ ghi chú
+      if (SECRET.includes(k) && v && !out[k]) out[k] = v;              // không xoá khoá bí mật trên repo
+    }
+    return out;
+  }
+
+  /* Chế độ chạy trên máy (python fetch_data.py --serve): lưu & cập nhật trực tiếp, không cần GitHub */
+  const LOCAL = ['localhost','127.0.0.1'].includes(location.hostname);
+  const FILE = location.protocol === 'file:';
+  async function local(path, body){
+    const r = await fetch(path, body ? {method:'POST', headers:{'Content-Type':'application/json','X-Bangtin':'1'}, body: JSON.stringify(body)} : {cache:'no-store'});
+    const j = await r.json().catch(()=>({}));
+    if (!r.ok) throw new Error(j.error || `Lỗi ${r.status}`);
+    return j;
+  }
+  async function localWait(reason){
+    const old = D.meta?.generated_at, t0 = Date.now();
+    while (Date.now() - t0 < 5*60*1000){
+      setStatus(`${reason || 'Đang lấy dữ liệu trên máy'}… ${Math.round((Date.now()-t0)/1000)}s`);
+      await sleep(2000);
+      const st = await local('/api/status');
+      if (!st.running){
+        if (st.error) throw new Error(st.error);
+        if (st.generated_at && st.generated_at !== old){ location.reload(); return; }
+      }
+    }
+    throw new Error('Quá 5 phút chưa xong, xem cửa sổ dòng lệnh.');
+  }
+  const NEED_RUN = 'Trang đang mở trực tiếp từ file nên không lưu được. Mở Terminal tại thư mục dự án, chạy: python3 fetch_data.py --serve (trang sẽ mở lại ở localhost, Lưu và Cập nhật ngay chạy được ngay), hoặc nhập GitHub token trong ⚙ Cài đặt.';
+
+  let busy = false;
+  async function refreshNow(reason){
+    if (busy) return;
+    if (LOCAL){
+      busy = true; $('btn-refresh').disabled = true;
+      try { await local('/api/refresh', {}); await localWait(reason); }
+      catch (e){ setStatus('Không cập nhật được: ' + esc(e.message||e), 'err'); }
+      finally { busy = false; $('btn-refresh').disabled = false; }
+      return;
+    }
+    if (!repo() || !token()){
+      if (FILE){ setStatus(esc(NEED_RUN), 'err'); return; }
+      openSettings('Để bấm cập nhật từ trang, nhập GitHub token (chỉ lưu trong trình duyệt này).');
+      return;
+    }
+    busy = true; $('btn-refresh').disabled = true;
+    try {
+      setStatus(reason || 'Đang gửi yêu cầu cập nhật…');
+      const list = await gh(`/actions/workflows/${WF}/runs?per_page=10`);
+      const before = new Set((list.workflow_runs||[]).map(r=>r.id));
+      await gh(`/actions/workflows/${WF}/dispatches`, {method:'POST', body: JSON.stringify({ref: await branch()})});
+      const t0 = Date.now(); let run = null;
+      while (Date.now() - t0 < 10*60*1000){
+        await sleep(5000);
+        const rs = await gh(`/actions/workflows/${WF}/runs?per_page=10`);
+        run = (rs.workflow_runs||[]).find(r=>!before.has(r.id)) || null;
+        const sec = Math.round((Date.now()-t0)/1000);
+        if (!run){ setStatus(`Đang chờ GitHub khởi chạy… ${sec}s`); continue; }
+        if (run.status !== 'completed'){ setStatus(`Đang lấy dữ liệu (thường 1–2 phút)… ${sec}s · <a href="${esc(run.html_url)}" target="_blank" rel="noopener">xem tiến trình</a>`); continue; }
+        break;
+      }
+      if (!run || run.status !== 'completed') throw new Error('Quá 10 phút chưa xong, xem trong tab Actions của repo.');
+      if (run.conclusion !== 'success') throw new Error(`Lượt chạy kết thúc: ${run.conclusion}. <a href="${esc(run.html_url)}" target="_blank" rel="noopener">Xem log</a>`);
+      await waitNewPage();
+    } catch (e){
+      setStatus('Không cập nhật được: ' + (e.message||e), 'err');
+    } finally { busy = false; $('btn-refresh').disabled = false; }
+  }
+  async function waitNewPage(){
+    if (location.protocol === 'file:'){
+      setStatus('Đã lấy dữ liệu mới trên GitHub. Trang đang mở từ máy: chạy <code>git pull</code> rồi tải lại.');
+      return;
+    }
+    const old = D.meta?.generated_at; const t0 = Date.now();
+    while (Date.now() - t0 < 5*60*1000){
+      setStatus(`Đã lấy xong, đang chờ trang được triển khai lại… ${Math.round((Date.now()-t0)/1000)}s`);
+      try {
+        const txt = await (await fetch(location.pathname + '?_=' + Date.now(), {cache:'no-store'})).text();
+        const m = txt.match(/<script id="market-data" type="application\/json">([\s\S]*?)<\/script>/);
+        const gen = m && JSON.parse(m[1]).meta?.generated_at;
+        if (gen && gen !== old){ location.reload(); return; }
+      } catch (e) {}
+      await sleep(8000);
+    }
+    setStatus('Dữ liệu mới đã lưu trên GitHub; trang sẽ hiện sau ít phút (tải lại trang).');
+  }
+  $('btn-refresh').onclick = () => refreshNow();
+
+  /* ---------------------------------------------------------------- Hộp thoại */
+  const dlg = $('dlg');
+  function h(tag, attrs, ...kids){
+    const e = document.createElement(tag);
+    for (const [k,v] of Object.entries(attrs||{})){
+      if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+      else if (k === 'value') e.value = v ?? '';
+      else if (k === 'checked') e.checked = !!v;
+      else if (v != null && v !== false) e.setAttribute(k, v === true ? '' : v);
+    }
+    for (const c of kids.flat()) if (c != null) e.append(c.nodeType ? c : document.createTextNode(c));
+    return e;
+  }
+  const field = (label, input) => h('label', {class:'f'}, h('span', null, label), input);
+  function openDlg(title, body, {onSave, saveText='Lưu & cập nhật', download=null, msg=''}){
+    $('dlg-title').textContent = title;
+    $('dlg-body').replaceChildren(...[].concat(body));
+    $('dlg-msg').textContent = msg; $('dlg-msg').className = 'msg';
+    $('dlg-save').textContent = saveText;
+    $('dlg-save').onclick = async () => {
+      $('dlg-save').disabled = true;
+      try { await onSave(); } catch (e){ $('dlg-msg').textContent = e.message || String(e); $('dlg-msg').className = 'msg err'; }
+      finally { $('dlg-save').disabled = false; }
+    };
+    $('dlg-download').style.display = download ? '' : 'none';
+    $('dlg-download').onclick = download;
+    dlg.showModal();
+  }
+  $('dlg-close').onclick = () => dlg.close();
+
+  // Bảng mã: mỗi dòng có tên, nguồn riêng (Yahoo / CNBC / URL tuỳ chỉnh) và mã hoặc link
+  const SYM_SRC = {yahoo:'Yahoo', cnbc:'CNBC', tradingview:'TradingView', url:'URL tuỳ chỉnh'};
+  const SYM_PH = {yahoo:'Mã Yahoo, vd ^GSPC', cnbc:'Mã CNBC, vd .SPX', tradingview:'SÀN:MÃ, vd FX_IDC:USDVND', url:'https://… (trang hoặc API)'};
+  function symbolsEditor(conf, key){
+    const def = () => conf.provider || 'yahoo';
+    const rows = Object.entries(conf[key]||{}).map(([label,v]) => typeof v==='string'
+      ? {label, src:def(), code:v} : {label, ...v, src: v.src || (v.url?'url':def())});
+    const sync = () => { conf[key] = Object.fromEntries(rows.filter(r=>(r.label||'').trim() && ((r.src==='url'?r.url:r.code)||'').trim()).map(r=>{
+      if (r.src==='url'){ const o={src:'url'}; for (const k of ['url','price','change','pct','prev']) if ((r[k]||'').trim()) o[k]=r[k].trim(); return [r.label.trim(), o]; }
+      const code=(r.code||'').trim(); return [r.label.trim(), r.src===def() ? code : {src:r.src, code}];
+    })); };
+    const box = h('div');
+    const draw = () => box.replaceChildren(...rows.map((r,i)=>h('div',{class:'sym'},
+      h('div',{class:'sym-row'},
+        h('input',{value:r.label,placeholder:'Tên hiển thị',oninput:e=>{r.label=e.target.value;sync();}}),
+        h('select',{title:'Nguồn của mã này',onchange:e=>{r.src=e.target.value;sync();draw();}},
+          ...Object.entries(SYM_SRC).map(([k,n])=>h('option',{value:k,selected:k===r.src},n))),
+        r.src==='url'
+          ? h('input',{value:r.url,placeholder:SYM_PH.url,oninput:e=>{r.url=e.target.value;sync();}})
+          : h('input',{value:r.code,placeholder:SYM_PH[r.src],oninput:e=>{r.code=e.target.value;sync();}}),
+        h('button',{type:'button',class:'x',title:'Xoá',onclick:()=>{rows.splice(i,1);sync();draw();}},'×')),
+      r.src==='url' ? h('div',{class:'sym-url'},
+        h('input',{value:r.price,placeholder:'Giá: $.data.price hoặc regex "last":"([\\d.,]+)"',oninput:e=>{r.price=e.target.value;sync();}}),
+        h('input',{value:r.change||r.pct,placeholder:'% thay đổi (tuỳ chọn)',oninput:e=>{r.pct=e.target.value;r.change='';sync();}})) : null)),
+      h('button',{type:'button',class:'btn sm',onclick:()=>{rows.push({label:'',src:def(),code:''});draw();}},'+ Thêm mã'));
+    draw(); return box;
+  }
+  // Danh sách object (vd feeds: name, url)
+  function listEditor(conf, key){
+    const arr = conf[key] = (conf[key]||[]).map(x=>({...x}));
+    const cols = [...new Set(arr.flatMap(Object.keys).concat(key==='feeds'?['name','url']:[]))].filter(c=>!c.startsWith('_')).slice(0,2);
+    const box = h('div');
+    const draw = () => box.replaceChildren(...arr.map((o,i)=>h('div',{class:'ed-row'},
+      ...cols.map(c=>h('input',{value:o[c],placeholder:c==='name'?'Tên nguồn':c==='url'?'Đường dẫn RSS':c,oninput:e=>{o[c]=e.target.value;}})),
+      h('button',{type:'button',class:'x',title:'Xoá',onclick:()=>{arr.splice(i,1);draw();}},'×'))),
+      h('button',{type:'button',class:'btn sm',onclick:()=>{arr.push(Object.fromEntries(cols.map(c=>[c,'']))) ;draw();}},'+ Thêm nguồn'));
+    draw(); return box;
+  }
+  // Thứ tự nguồn dự phòng: bật/tắt, lên/xuống
+  function orderEditor(conf, options){
+    const names = D.catalog?.options || {};
+    const items = [...(conf.order||[]), ...options.filter(o=>!(conf.order||[]).includes(o))].map(k=>({k, on:(conf.order||[]).includes(k)}));
+    const sync = () => { conf.order = items.filter(x=>x.on).map(x=>x.k); };
+    const box = h('div');
+    const mv = (i,d) => { const j=i+d; if (j<0||j>=items.length) return; [items[i],items[j]]=[items[j],items[i]]; sync(); draw(); };
+    const draw = () => box.replaceChildren(...items.map((x,i)=>h('div',{class:'ord'},
+      h('input',{type:'checkbox',checked:x.on,onchange:e=>{x.on=e.target.checked;sync();}}),
+      h('span',null, `${i+1}. ${names[x.k]||x.k}`),
+      h('button',{type:'button',class:'x',title:'Lên',onclick:()=>mv(i,-1)},'↑'),
+      h('button',{type:'button',class:'x',title:'Xuống',onclick:()=>mv(i,1)},'↓'))));
+    draw(); return box;
+  }
+  const FIELD_NAMES = {top:'Số mã top', lookback:'Số phiên để tính', manual_max_age_days:'Số nhập tay hết hạn sau (ngày)',
+    history_days:'Số phiên trên biểu đồ', symbol:'Chỉ số chính', max_per_feed:'Số bài mỗi nguồn', series:'Mã series',
+    label:'Tên hiển thị', streak_days:'Số phiên tăng liên tiếp', streak_pct:'Tăng mỗi phiên ≥ (%)',
+    min_value_bn:'GTGD tối thiểu (tỷ đồng)', max_items:'Số mã hiển thị tối đa', group:'Rổ cổ phiếu (% ngày/tuần/tháng)', exchange:'Sàn', timeout:'Thời gian chờ (giây)', source:'Nguồn vnstock', file:'File', days:'Số ngày lấy'};
+  const fname = k => FIELD_NAMES[k] || k;
+  function blockEditor(block, conf, meta){
+    const fs = h('fieldset', null, h('legend', null, meta.title || block));
+    const pnames = D.catalog?.providers || {};
+    const provs = [...new Set([...(meta.providers||[]), conf.provider].filter(Boolean))];
+    fs.append(field(conf.symbols ? 'Nguồn mặc định' : 'Nguồn', h('select',{onchange:e=>{conf.provider=e.target.value;}},
+      ...provs.map(p=>h('option',{value:p, selected:p===conf.provider}, pnames[p]||p)))));
+    for (const [k,v] of Object.entries(conf)){
+      if (k==='provider' || k.startsWith('_') || SECRET.includes(k)) continue;
+      if (k==='order' && meta.order_options) fs.append(field('Thứ tự thử', orderEditor(conf, meta.order_options)));
+      else if (k==='symbols' && v && typeof v==='object') fs.append(h('div',{class:'f-wide'}, h('span',null,'Danh sách mã'), symbolsEditor(conf, k)));
+      else if (Array.isArray(v) && v.every(x=>x && typeof x==='object')) fs.append(field(k==='feeds'?'Nguồn tin':k, listEditor(conf, k)));
+      else if (Array.isArray(v)) fs.append(field(k==='extra'?'Chỉ số phụ':k==='exchanges'?'Sàn':k,
+        h('input',{value:v.join(', '),oninput:e=>{conf[k]=e.target.value.split(',').map(s=>s.trim()).filter(Boolean);}})));
+      else if (typeof v==='number') fs.append(field(fname(k), h('input',{type:'number',step:'any',value:v,oninput:e=>{conf[k]=e.target.value===''?v:Number(e.target.value);}})));
+      else if (typeof v==='boolean') fs.append(field(fname(k), h('input',{type:'checkbox',checked:v,onchange:e=>{conf[k]=e.target.checked;}})));
+      else if (typeof v==='string') fs.append(field(fname(k), h('input',{value:v,oninput:e=>{conf[k]=e.target.value;}})));
+    }
+    if (meta.hint) fs.append(h('div',{class:'hint'}, meta.hint));
+    return fs;
+  }
+  function download(json){
+    const a = h('a',{href:URL.createObjectURL(new Blob([JSON.stringify(json,null,2)+'\n'],{type:'application/json'})), download:'sources.json'});
+    document.body.append(a); a.click(); a.remove();
+  }
+  const CARD_NAMES = {world:'Vĩ mô thế giới', commodities:'Hàng hóa & tiền tệ', vn_macro:'Vĩ mô Việt Nam', vn_market:'Chứng khoán VN',
+                      foreign:'Khối ngoại & chiến lược', stocks:'Cổ phiếu nổi bật', takeaways:'Nhận định nhanh', news:'Tin đáng chú ý'};
+  function openCard(card){
+    const blocks = Object.entries(D.catalog?.blocks || {}).filter(([,m])=>m.card===card);
+    if (!blocks.length){ alertMsg('Trang chưa có danh mục nguồn. Chạy lại fetch_data.py bản mới.'); return; }
+    const edited = {};
+    const body = blocks.map(([b,m])=>{ edited[b] = JSON.parse(JSON.stringify(CFG[b] || {provider:(m.providers||[])[0]})); return blockEditor(b, edited[b], m); });
+    const status = (D.cards?.[card]||[]).filter(s=>!s.ok || s.warn);
+    if (status.length) body.unshift(h('div',{class:'hint',style:'margin-bottom:8px'}, ...status.map(s=>h('div',{class:s.ok?'warn':'down'}, `⚠ ${s.title}: ${s.error || [].concat(s.warn).join('; ')}`))));
+    openDlg(`Nguồn dữ liệu · ${CARD_NAMES[card]||card}`, body, {
+      msg: LOCAL ? 'Lưu sẽ ghi sources.json trên máy rồi lấy dữ liệu lại (khoảng 30–60 giây).'
+         : token() ? 'Lưu sẽ ghi sources.json lên GitHub rồi chạy cập nhật ngay.'
+         : FILE ? NEED_RUN
+         : 'Chưa có GitHub token: dùng “Tải sources.json” rồi chép đè vào repo, hoặc nhập token trong ⚙ Cài đặt.',
+      download: () => { const all = {...CFG}; for (const [b,c] of Object.entries(edited)) all[b] = mergeBlock(CFG[b], c); download(all); },
+      onSave: async () => {
+        if (LOCAL){
+          $('dlg-msg').textContent = 'Đang lưu…';
+          await local('/api/sources', {blocks: edited});
+          Object.assign(CFG, edited); dlg.close();
+          busy = true; $('btn-refresh').disabled = true;
+          try { await localWait('Đã lưu nguồn mới, đang lấy dữ liệu'); }
+          catch (e){ setStatus('Không cập nhật được: ' + esc(e.message||e), 'err'); }
+          finally { busy = false; $('btn-refresh').disabled = false; }
+          return;
+        }
+        if (!token()){ if (FILE) throw new Error(NEED_RUN); dlg.close(); openSettings('Nhập GitHub token để lưu nguồn từ trang.'); return; }
+        $('dlg-msg').textContent = 'Đang lưu lên GitHub…';
+        const {json, sha} = await getSources();
+        for (const [b,c] of Object.entries(edited)) json[b] = mergeBlock(json[b], c);
+        await putSources(json, sha, `Đổi nguồn: ${CARD_NAMES[card]||card}`);
+        Object.assign(CFG, edited);
+        dlg.close();
+        refreshNow('Đã lưu nguồn mới. Đang chạy cập nhật…');
+      }
+    });
+  }
+  function alertMsg(t){ setStatus(esc(t), 'err'); }
+  document.querySelectorAll('.cfg').forEach(b=>b.onclick = () => openCard(b.dataset.card));
+
+  function openSettings(msg){
+    const st = {alert: alertPct(), repo: repo(), token: token()};
+    const body = [
+      h('fieldset', null, h('legend', null, 'Hiển thị'),
+        field('Ngưỡng highlight (%)', h('input',{type:'number',step:'0.5',min:'0',value:st.alert,oninput:e=>{st.alert=Number(e.target.value);}})),
+        h('div',{class:'hint'},'Biến động từ ngưỡng này trở lên (tăng hoặc giảm) được tô đậm. Áp dụng ngay trên trang; có token thì lưu luôn vào sources.json cho mọi người.')),
+      h('fieldset', null, h('legend', null, 'Kết nối GitHub (cho nút Cập nhật ngay & lưu nguồn)'),
+        field('Repo', h('input',{value:st.repo,placeholder:'chu-repo/ten-repo',oninput:e=>{st.repo=e.target.value.trim();}})),
+        field('Token', h('input',{type:'password',value:st.token,placeholder:'github_pat_…',autocomplete:'off',oninput:e=>{st.token=e.target.value.trim();}})),
+        h('div',{class:'hint'},'Tạo tại GitHub → Settings → Developer settings → Fine-grained tokens: chỉ chọn repo này, quyền Actions: Read and write và Contents: Read and write. Token chỉ lưu trong trình duyệt này (localStorage), không gửi đi đâu ngoài api.github.com. Đừng nhập trên máy dùng chung.'),
+        h('button',{type:'button',class:'btn sm',onclick:()=>{LS.set('bt_gh_token',null); st.token=''; dlg.close(); setStatus('Đã xoá token khỏi trình duyệt này.');}},'Xoá token'))
+    ];
+    openDlg('Cài đặt', body, {saveText:'Lưu', msg: msg || '', onSave: async () => {
+      LS.set('bt_repo', st.repo && st.repo !== (CFG.repo||guessRepo()) ? st.repo : null);
+      LS.set('bt_gh_token', st.token || null);
+      const changed = st.alert !== Number(CFG.alert_pct ?? D.meta?.alert_pct ?? 3);
+      LS.set('bt_alert', changed ? String(st.alert) : null);
+      render();
+      if (changed && LOCAL){
+        await local('/api/sources', {alert_pct: st.alert, refresh: false});
+        CFG.alert_pct = st.alert; LS.set('bt_alert', null);
+      } else if (changed && token()){
+        $('dlg-msg').textContent = 'Đang lưu ngưỡng lên GitHub…';
+        const {json, sha} = await getSources();
+        json.alert_pct = st.alert;
+        await putSources(json, sha, `Đổi ngưỡng highlight: ${st.alert}%`);
+        CFG.alert_pct = st.alert; LS.set('bt_alert', null);
+      }
+      dlg.close();
+      setStatus(LOCAL || token() ? 'Đã lưu cài đặt.' : 'Đã lưu cài đặt trên trình duyệt này.');
+    }});
+  }
+  $('btn-settings').onclick = () => openSettings();
 })();
 </script>
 </body>
