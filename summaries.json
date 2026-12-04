@@ -1,5 +1,29 @@
 [
  {
+  "id": "1796397042913",
+  "created_at": "2026-12-04T15:10:42Z",
+  "kind": "youtube",
+  "source": "https://www.youtube.com/watch?v=KHE2JI5NXnU",
+  "input_preview": "",
+  "title": "Kinh-Tài Tứ Xứ 25/11/2026",
+  "summary": "Video điểm tin kinh tế tài chính toàn cầu ngày 25/11/2026, tập trung vào thị trường chứng khoán Mỹ, Châu Á, xu hướng AI, chính sách tiền tệ và tình hình kinh tế Việt Nam. Các tin tức nổi bật gồm biến động thị trường, chính sách thuế quan mới của Mỹ và các rủi ro lạm phát.",
+  "key_points": [
+   "Thị trường chứng khoán công nghệ Mỹ và Châu Á có nhịp điều chỉnh giảm sau giai đoạn tăng nóng, trong đó Hàn Quốc giảm 6.4%.",
+   "Bloomberg và Wall Street Journal cảnh báo rủi ro từ sự bùng nổ AI có thể tương tự bong bóng .com năm 2000.",
+   "Mỹ đang sắp xếp đợt thuế quan mới áp dụng cho 16 đối tác thương mại, có hiệu lực từ tháng 1 hoặc tháng 2 năm sau.",
+   "Ngân hàng trung ương các nước như RBA (Úc) đối mặt áp lực tăng lãi suất do lạm phát cao.",
+   "Thị trường chứng khoán Việt Nam (VN-Index) ghi nhận thanh khoản thấp và áp lực giao dịch trầm lắng."
+  ],
+  "method": "Gemini (gemini-flash-lite-latest, nghe video, miễn phí)",
+  "note": "AI nghe nội dung video (không có phụ đề)",
+  "chars": 0,
+  "cost_usd": 0,
+  "tokens": {
+   "in": 75619,
+   "out": 296
+  }
+ },
+ {
   "id": "1796395749291",
   "created_at": "2026-12-04T14:49:09Z",
   "kind": "youtube",
