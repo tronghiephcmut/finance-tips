@@ -150,11 +150,13 @@ def fetch_youtube(vid):
     # Dự phòng: mô tả video trong trang
     try:
         page = requests.get(url, headers=_UA, timeout=20).text
+        if '"isPostLiveDvr":true' in page:
+            errs.insert(0, "LIVE")         # buổi phát trực tiếp vừa kết thúc: YouTube chưa xử lý xong
         i = page.find(f'"videoDetails":{{"videoId":"{vid}"')   # đúng video này, không lấy video gợi ý
         m = re.search(r'"shortDescription":"((?:[^"\\]|\\.)*)"', page[i:i + 20000]) if i >= 0 else None
         desc = json.loads(f'"{m.group(1)}"') if m else ""
         if len(desc) > 150:
-            return title, desc, "chỉ dựa trên mô tả video (" + "; ".join(errs) + ")"
+            return title, desc, "chỉ dựa trên mô tả video (" + "; ".join(e for e in errs if e != "LIVE") + ")"
     except Exception:  # noqa
         pass
     raise RuntimeError("video không có phụ đề, mô tả quá ngắn (" + "; ".join(errs) + ")")
@@ -368,6 +370,9 @@ def summarize(inp, cfg=None):
                 note = "AI nghe nội dung video (không có phụ đề)"
             except Exception as e:  # noqa
                 note = (note + "; " if note else "") + f"Gemini xem video: {str(e)[:600]}"
+        if video_res is None and not text and "LIVE" in note:
+            raise RuntimeError("Video là buổi phát trực tiếp vừa kết thúc, YouTube chưa xử lý xong nên chưa có phụ đề "
+                               "và AI chưa xem được. Thường mất vài giờ (có khi hơn một ngày), hãy thử lại sau.")
         if video_res is None and not text:
             raise RuntimeError("Video không có phụ đề và mô tả quá ngắn nên không có chữ để tóm tắt. "
                                + ("Gemini cũng không xem được video: " + note.split("Gemini xem video: ")[-1] if has_gemini else
