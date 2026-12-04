@@ -103,13 +103,102 @@ def extract(text, js, pat):
         raise ValueError(f"regex không khớp: {pat[:60]}")
     return m.group(1) if m.groups() else m.group(0)
 
-def _q_yahoo(code):
-    import yfinance as yf
-    h = yf.Ticker(code).history(period="5d", interval="1d")
-    closes = h["Close"].dropna() if "Close" in h and not h.empty else []
-    if len(closes) < 2:
-        raise RuntimeError("không có dữ liệu")
-    return float(closes.iloc[-1]), float(closes.iloc[-2]), str(closes.index[-1])[:10]
+# Lịch sử giá cho biểu đồ popup: HIST[key] = {"d": [[ngày, giá đóng cửa]...] ~1 tháng,
+#                                               "i": [[phút epoch, giá]...] 15 phút ~7 ngày}
+HIST = {}
+MAX_INTRA = 220
+
+def _thin(pts, n=MAX_INTRA):
+    if len(pts) <= n:
+        return pts
+    step = len(pts) / n
+    out = [pts[int(i * step)] for i in range(n)]
+    return out if out[-1] == pts[-1] else out + [pts[-1]]
+
+def _rnd(v):
+    a = abs(v)
+    return round(v, 2 if a >= 100 else 3 if a >= 1 else 5)
+
+def period_pct(last, daily, days):
+    """% thay đổi so với giá đóng cửa gần nhất trước/đúng mốc (ngày cuối - days)."""
+    if not daily or last is None:
+        return None
+    target = (dt.date.fromisoformat(daily[-1][0]) - dt.timedelta(days=days)).isoformat()
+    base = [v for d, v in daily if d <= target]
+    return round((last / base[-1] - 1) * 100, 2) if base and base[-1] else None
+
+def put_hist(key, daily, intra):
+    """Lưu lịch sử; trả về (w, m) tính từ chuỗi ngày."""
+    daily = [(d, v) for d, v in daily if v is not None and not math.isnan(v)]
+    intra = [(t, v) for t, v in intra if v is not None and not math.isnan(v)]
+    if len(daily) < 2 and len(intra) < 2:
+        return None, None
+    last_d = daily[-1][0] if daily else None
+    HIST[key] = {"d": [[d, _rnd(v)] for d, v in daily if not last_d or d >= (dt.date.fromisoformat(last_d) - dt.timedelta(days=33)).isoformat()],
+                 "i": _thin([[int(t // 60), _rnd(v)] for t, v in intra if not intra or t >= intra[-1][0] - 7 * 86400])}
+    last = intra[-1][1] if intra else daily[-1][1]
+    return period_pct(last, daily, 7), period_pct(last, daily, 30)
+
+def _yahoo_batch(codes):
+    """Một lần gọi cho mọi mã Yahoo: giá ngày 3 tháng + giá 15 phút 7 ngày."""
+    import yfinance as yf, pandas as pd
+    kw = dict(progress=False, group_by="ticker", auto_adjust=False, threads=True)
+    daily = yf.download(codes, period="3mo", interval="1d", **kw)
+    try:
+        intra = yf.download(codes, period="7d", interval="15m", **kw)
+    except Exception:  # noqa
+        intra = None
+    def series(df, c):
+        if df is None or df.empty:
+            return None
+        if isinstance(df.columns, pd.MultiIndex):
+            return df[c]["Close"].dropna() if c in df.columns.get_level_values(0) else None
+        return df["Close"].dropna()
+    out = {}
+    for c in codes:
+        d, i = series(daily, c), series(intra, c)
+        out[c] = {"daily": [(str(ix)[:10], float(v)) for ix, v in d.items()] if d is not None else [],
+                  "intra": [(int(ix.timestamp()), float(v)) for ix, v in i.items()] if i is not None else []}
+    return out
+
+def _ssi_raw(sym, res, days):
+    import requests
+    now = int(time.time())
+    r = requests.get("https://iboard-api.ssi.com.vn/statistics/charts/history",
+                     params={"resolution": res, "symbol": sym, "from": now - 86400 * days, "to": now},
+                     headers=_UA, timeout=TIMEOUT)
+    d = r.json().get("data") or {}
+    return list(zip(d.get("t") or [], d.get("c") or []))
+
+def ssi_hist(sym, value=None):
+    """Lịch sử mã Việt Nam từ SSI trong 1 lần gọi (giá 15 phút ~30 ngày -> suy ra giá đóng cửa từng ngày).
+    value: giá đang hiển thị, để đổi đơn vị (SSI trả cổ phiếu theo nghìn đồng)."""
+    pts = _ssi_raw(sym, "15", 31) or _ssi_raw(sym, "15", 28)
+    daily_raw = [] if pts else _ssi_raw(sym, "1D", 45)
+    if not pts and not daily_raw:
+        raise RuntimeError(f"SSI không có lịch sử {sym}")
+    last = (pts or daily_raw)[-1][1]
+    k = 10 ** round(math.log10(value / last)) if value and last else 1
+    intra = [(t, c * k) for t, c in pts]
+    if pts:
+        by_day = {}
+        for t, c in intra:
+            by_day[dt.datetime.fromtimestamp(t, VN_TZ).date().isoformat()] = c
+        daily = sorted(by_day.items())
+    else:
+        daily = [(_bar_date(t), c * k) for t, c in daily_raw]
+    return put_hist(f"vn:{sym}", daily, intra)
+
+def ssi_hist_many(items):
+    """items: [(mã, giá)] -> {mã: (w, m)}; chạy song song."""
+    from concurrent.futures import ThreadPoolExecutor
+    def one(it):
+        try:
+            return it[0], ssi_hist(*it)
+        except Exception:  # noqa
+            return it[0], (None, None)
+    with ThreadPoolExecutor(12) as ex:
+        return dict(ex.map(one, items))
 
 def _q_cnbc_many(codes):
     import requests
@@ -135,13 +224,13 @@ def _q_tradingview(code):
     import requests
     if ":" not in code:
         raise RuntimeError(f"mã TradingView cần dạng SÀN:MÃ (vd FX_IDC:{code.upper()}), không phải '{code}'")
-    r = requests.get("https://scanner.tradingview.com/symbol", params={"symbol": code, "fields": "close,change_abs"},
+    r = requests.get("https://scanner.tradingview.com/symbol", params={"symbol": code, "fields": "close,change_abs,Perf.W,Perf.1M"},
                      headers=_UA, timeout=TIMEOUT)
     j = r.json()
     if r.status_code >= 400 or j.get("close") is None:
         raise RuntimeError(f"TradingView không có mã {code}" + (f" ({j.get('code')})" if j.get("code") else ""))
     last = float(j["close"])
-    return last, last - float(j.get("change_abs") or 0), None
+    return last, last - float(j.get("change_abs") or 0), {"w": j.get("Perf.W"), "m": j.get("Perf.1M")}
 
 def _q_url(spec):
     import requests
@@ -179,18 +268,45 @@ def quotes(cfg):
             cn = _q_cnbc_many(cnbc_codes)
         except Exception as e:  # noqa
             warn.append(f"CNBC: {type(e).__name__}: {str(e)[:80]}")
+    ycodes = [s["code"] for _, s in rows if s["src"] == "yahoo" and s.get("code")]
+    yh = {}
+    if ycodes:
+        try:
+            yh = _yahoo_batch(ycodes)
+        except Exception as e:  # noqa
+            warn.append(f"Yahoo: {type(e).__name__}: {str(e)[:80]}")
     out, used, dates = {}, set(), []
     for label, s in rows:
         src = s["src"]
+        extra = {}
         try:
             if src == "yahoo":
-                last, prev, d = _q_yahoo(s["code"])
+                h = yh.get(s["code"]) or {}
+                dl = h.get("daily") or []
+                if len(dl) < 2:
+                    raise RuntimeError("không có dữ liệu")
+                last, prev, d = dl[-1][1], dl[-2][1], dl[-1][0]
+                w, m = put_hist(f"y:{s['code']}", dl, h.get("intra") or [])
+                extra = {"w": w, "m": m, "h": f"y:{s['code']}" if f"y:{s['code']}" in HIST else None}
             elif src == "cnbc":
                 if s.get("code") not in cn:
                     raise RuntimeError(f"CNBC không có mã {s.get('code')}")
                 last, prev, d = cn[s["code"]]
             elif src == "tradingview":
-                last, prev, d = _q_tradingview(s["code"])
+                last, prev, perf = _q_tradingview(s["code"])
+                d = None
+                extra = {"w": perf.get("w"), "m": perf.get("m")}
+                ex_, _, sym = s["code"].partition(":")
+                try:   # biểu đồ: mã Việt Nam lấy lịch sử SSI, tỷ giá FX_IDC:XXXYYY lấy Yahoo XXXYYY=X
+                    if ex_.upper() in ("HOSE", "HNX", "UPCOM"):
+                        ssi_hist(sym, last)
+                        extra["h"] = f"vn:{sym}"
+                    elif ex_.upper() == "FX_IDC" and len(sym) == 6:
+                        h = _yahoo_batch([sym + "=X"])[sym + "=X"]
+                        put_hist(f"y:{sym}=X", h["daily"], h["intra"])
+                        extra["h"] = f"y:{sym}=X" if f"y:{sym}=X" in HIST else None
+                except Exception:  # noqa
+                    pass
             elif src == "url":
                 last, prev, d = _q_url(s)
             else:
@@ -200,6 +316,9 @@ def quotes(cfg):
             q = {"label": label, "value": round(last, 4 if abs(last) < 10 else 2)}
             if prev:
                 q.update(change=round(last - prev, 4 if abs(last) < 10 else 2), pct=round((last / prev - 1) * 100, 2))
+            for k_, v_ in extra.items():
+                if v_ is not None:
+                    q[k_] = round(v_, 2) if isinstance(v_, float) else v_
             out[label] = q
             used.add(QUOTE_SRC_NAMES.get(src, src) if src != "url" else (re.sub(r"^www\.", "", s["url"].split("/")[2]) if "//" in s["url"] else "URL"))
             if d:
@@ -290,7 +409,7 @@ SOURCE_NAMES = {"ssi": "SSI iBoard", "vndirect": "VNDirect", "tcbs": "TCBS", "vi
 
 def _quote(sym, bars):
     last, prev = bars[-1]["c"], bars[-2]["c"]
-    return {"label": INDEX_LABELS.get(sym.upper(), sym), "value": round(last, 2),
+    return {"label": INDEX_LABELS.get(sym.upper(), sym), "sym": sym, "value": round(last, 2),
             "change": round(last - prev, 2), "pct": round((last / prev - 1) * 100, 2)}
 
 def _assemble_index(cfg, fetch, src_name):
@@ -659,6 +778,110 @@ def _fresh(as_of, max_days):
     except Exception:  # noqa
         return False
 
+# ----------------------------------------------------------------- Lịch sự kiện sắp tới (hiện dưới mỗi card)
+# official = lấy từ lịch chính thức (Fed); estimate = tính theo quy luật, có thể lệch vài ngày; manual = tự nhập
+EV_CARDS = ("world", "commodities", "vn_macro", "vn_market", "foreign", "stocks")
+EV_AUTO_CARDS = {"fomc": ["world"], "nfp": ["world"], "gso": ["vn_macro"], "vn30f": ["vn_market"]}
+_MON = {m: i for i, m in enumerate(["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"], 1)}
+
+def fomc_meetings():
+    """Các phiên họp FOMC từ trang lịch chính thức của Fed: [(ngày bắt đầu, ngày ra quyết định, có dot plot)]."""
+    import requests
+    r = requests.get("https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm", headers=_UA, timeout=TIMEOUT)
+    r.raise_for_status()
+    html, out = r.text, []
+    heads = list(re.finditer(r"(\d{4}) FOMC Meetings", html))
+    for k, hm in enumerate(heads):
+        year = int(hm.group(1))
+        seg = html[hm.end(): heads[k + 1].start() if k + 1 < len(heads) else len(html)]
+        for m in re.finditer(r'fomc-meeting__month[^>]*>\s*<strong>([^<]+)</strong>.*?fomc-meeting__date[^>]*>([^<]+)<', seg, re.S):
+            mon_txt, day_txt = m.group(1).strip(), m.group(2).strip()
+            if "unscheduled" in day_txt.lower() or "notation" in day_txt.lower():
+                continue
+            mons = [_MON.get(x.strip().lower()[:3]) for x in mon_txt.split("/")]
+            days = [int(x) for x in re.findall(r"\d+", day_txt)]
+            if not days or None in mons:
+                continue
+            try:
+                start = dt.date(year, mons[0], days[0])
+                end = dt.date(year, mons[-1], days[-1])
+            except ValueError:
+                continue
+            out.append((start, end, "*" in day_txt))
+    if not out:
+        raise RuntimeError("không đọc được lịch FOMC")
+    return sorted(set(out))
+
+def _nth_weekday(y, m, weekday, n):
+    d = dt.date(y, m, 1)
+    d += dt.timedelta((weekday - d.weekday()) % 7)
+    return d + dt.timedelta(7 * (n - 1))
+
+def _nfp_date(y, m):
+    """BLS: thứ Sáu thứ ba sau tuần (CN–T7) chứa ngày 12 tháng trước; trùng 1/1 hoặc 4/7 thì lùi một tuần."""
+    py, pm = (y - 1, 12) if m == 1 else (y, m - 1)
+    d12 = dt.date(py, pm, 12)
+    sat = d12 + dt.timedelta((5 - d12.weekday()) % 7)
+    d = sat + dt.timedelta(6 + 14)
+    return d + dt.timedelta(7) if (d.month, d.day) in ((1, 1), (7, 4)) else d
+
+def _months_ahead(today, n=3):
+    y, m = today.year, today.month
+    for _ in range(n):
+        yield y, m
+        y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+
+def events_auto(cfg, manual=None):
+    today = now_vn().date()
+    horizon = today + dt.timedelta(int(cfg.get("days_ahead", 45)))
+    ev, warn = [], []
+
+    def add(d, title, cards, kind, src, time=None, note=None):
+        if today <= d <= horizon:
+            for c in cards:
+                ev.append({"date": d.isoformat(), "title": title, "card": c, "kind": kind, "src": src,
+                           **({"time": time} if time else {}), **({"note": note} if note else {})})
+
+    if cfg.get("fomc", True):
+        try:
+            for start, end, sep in fomc_meetings():
+                vn = end + dt.timedelta(1)          # 14:00 giờ Washington = 1–2 giờ sáng hôm sau giờ VN
+                add(vn, "Fed công bố lãi suất" + (", kèm dot plot" if sep else ""), EV_AUTO_CARDS["fomc"], "official", "Fed",
+                    time="~1–2h sáng giờ VN")
+        except Exception as e:  # noqa
+            old = [x for x in (previous_data().get("events") or []) if x.get("src") == "Fed"]
+            ev.extend(x for x in old if x.get("date", "") >= today.isoformat())
+            warn.append(f"lịch Fed: {type(e).__name__}" + (", dùng lịch lần trước" if old else ""))
+    for y, m in _months_ahead(today):
+        prev = 12 if m == 1 else m - 1
+        if cfg.get("nfp", True):
+            add(_nfp_date(y, m), f"Việc làm Mỹ (NFP) tháng {prev}", EV_AUTO_CARDS["nfp"],
+                "estimate", "BLS (ước theo lịch thường lệ)", time="~19h30–20h30 giờ VN")
+        if cfg.get("gso", True):
+            day = int(cfg.get("gso_day", 6))
+            q = {1: 4, 4: 1, 7: 2, 10: 3}.get(m)
+            add(dt.date(y, m, day), f"Cục Thống kê công bố CPI tháng {prev}" + (f", GDP quý {q}" if q else ""), EV_AUTO_CARDS["gso"], "estimate", f"Cục Thống kê (ngày {day} hằng tháng)")
+        if cfg.get("vn30f", True):
+            add(_nth_weekday(y, m, 3, 3), f"Đáo hạn phái sinh VN30F", EV_AUTO_CARDS["vn30f"],
+                "estimate", "HNX (thứ Năm thứ ba của tháng)")
+    for it in (cfg.get("items") or []):                       # sự kiện tự nhập trong ⚙
+        try:
+            d = dt.date.fromisoformat(str(it.get("date", ""))[:10])
+        except ValueError:
+            continue
+        if it.get("title"):
+            add(d, str(it["title"]), [it.get("card") if it.get("card") in EV_CARDS else "world"], "manual", "nhập tay",
+                note=it.get("note"))
+    for it in ((manual or {}).get("strategy") or {}).get("events") or []:   # sự kiện cũ trong manual_macro.json
+        try:
+            add(dt.date.fromisoformat(str(it.get("date", ""))[:10]), str(it.get("text") or it.get("title") or ""),
+                ["foreign"], "manual", "manual_macro.json")
+        except (ValueError, AttributeError):
+            continue
+    ev = [e for e in ev if e["title"]]
+    ev.sort(key=lambda e: (e["date"], e["card"]))
+    return {"items": ev, "_warn": warn or None, "_src": " · ".join(sorted({e["src"].split(" (")[0] for e in ev})) or "tự tính"}
+
 def build_strategy(cfg, manual, vi):
     """auto: pivot phiên gần nhất + đỉnh/đáy/MA n phiên. Số nhập tay chỉ đè lên khi còn mới."""
     s, bars = {}, vi.get("bars") or []
@@ -798,12 +1021,20 @@ CATALOG = {
     "stocks": {"card": "stocks", "kind": "stocks", "title": "Lọc cổ phiếu", "providers": ["tradingview"],
                "hint": "Chuỗi tăng: mã tăng ≥ streak_pct % trong streak_days phiên liên tiếp, GTGD phiên gần nhất ≥ min_value_bn tỷ. "
                        "group: rổ hiển thị % ngày/tuần/tháng (VN30, VN100, VNMID…). exchange: HOSE, HNX, UPCOM."},
+    "events": {"card": "events", "kind": "events", "title": "Sự kiện sắp tới", "providers": ["auto"],
+               "hint": "Fed: lấy từ lịch chính thức federalreserve.gov. NFP, Cục Thống kê, đáo hạn VN30F: tính theo quy luật, "
+                       "ghi 'dự kiến' vì có thể lệch khi trùng ngày nghỉ. Thêm sự kiện riêng (CPI Mỹ, họp OPEC+, review ETF…) "
+                       "ở mục Sự kiện tự nhập: chọn ngày, ghi nội dung, chọn card hiển thị."},
+    "summarize": {"card": "summaries", "kind": "summarize", "title": "Tóm tắt nội dung",
+                  "providers": ["auto", "gemini", "claude", "extractive"],
+                  "hint": "auto: thử lần lượt Gemini (miễn phí, cần GEMINI_API_KEY) → Claude Haiku (trả phí, cần ANTHROPIC_API_KEY) "
+                          "→ trích câu (không dùng AI). Key đặt ở Secrets của repo hoặc file .env trên máy, không ghi vào đây."},
     "takeaways": {"card": "takeaways", "kind": "takeaways", "title": "Nhận định", "providers": ["rules", "claude"],
                   "hint": "rules: miễn phí, sinh theo quy tắc. claude: cần secret ANTHROPIC_API_KEY trên GitHub."},
     "news": {"card": "news", "kind": "news", "title": "Tin tức RSS", "providers": ["rss"],
              "hint": "Thêm/bớt nguồn tin: tên + đường dẫn RSS. Google News: https://news.google.com/rss/search?q=site:bloomberg.com+markets&hl=en"},
 }
-PROVIDER_NAMES = {"yahoo": "Yahoo Finance", "cnbc": "CNBC", "tradingview": "TradingView", "url": "URL tuỳ chỉnh", "fred": "FRED", "vietcombank": "Vietcombank", "rss": "RSS",
+PROVIDER_NAMES = {"extractive": "Trích câu (miễn phí)", "gemini": "Google Gemini (miễn phí)", "yahoo": "Yahoo Finance", "cnbc": "CNBC", "tradingview": "TradingView", "url": "URL tuỳ chỉnh", "fred": "FRED", "vietcombank": "Vietcombank", "rss": "RSS",
                   "auto": "Tự động (thử theo thứ tự)", "sjc": "Tự động (thử theo thứ tự)", "vnstock": "vnstock",
                   "manual": "Nhập tay", "rules": "Quy tắc (miễn phí)", "claude": "Claude API"}
 SECRET_KEYS = ("api_key", "key", "token", "secret")
@@ -817,6 +1048,7 @@ def public_config(cfg):
 
 # ----------------------------------------------------------------- Lắp ráp
 def build(cfg):
+    HIST.clear()
     alert = cfg.get("alert_pct", 3)
     data = {"meta": {"date": now_vn().strftime("%d.%m.%Y"),
                      "generated_at": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -907,6 +1139,12 @@ def build(cfg):
         m["status_text"] = (f"Đang giao dịch · tạm tính lúc {nv:%H:%M}" if intraday else f"Đóng cửa phiên {d:%d.%m.%Y}")
         data["meta"]["date"] = d.strftime("%d.%m.%Y")
         data["meta"]["note"] = m["status_text"] + " · thế giới: phiên gần nhất"
+    # lịch sử cho biểu đồ chỉ số VN (SSI)
+    idxs = [q for q in [m["index"]] + m["extra"] if q and q.get("sym")]
+    for q, (w, mm) in zip(idxs, [ssi_hist_many([(q["sym"], q["value"])]).get(q["sym"], (None, None)) for q in idxs]):
+        q.update({"w": w, "m": mm} if w is not None or mm is not None else {})
+        if f"vn:{q['sym']}" in HIST:
+            q["h"] = f"vn:{q['sym']}"
     if vi.get("volume"):
         m["tiles"].append({"label": "Khối lượng HOSE", "text": f"{fmt_vn(vi['volume'] / 1e6, 0)} triệu cp"})
     if fo:
@@ -937,6 +1175,11 @@ def build(cfg):
                          "min_value_bn": 1, "max_items": 20, "group": "VN30"}
     stk = run("stocks")
     if stk:
+        codes = {x["code"]: x["close"] for x in stk.get("group", []) + stk.get("streak", [])}
+        ssi_hist_many(list(codes.items()))
+        for x in stk.get("group", []) + stk.get("streak", []):
+            if f"vn:{x['code']}" in HIST:
+                x["h"] = f"vn:{x['code']}"
         stk["as_of"] = m.get("date_iso")
         stk["status"] = m.get("status")
     data["stocks"] = stk or {}
@@ -947,6 +1190,13 @@ def build(cfg):
     record("strategy", bool(st.get("support") or st.get("events")), src=st.pop("_src", None),
            stale=st.pop("_stale", False), error=None if st.get("support") else "chưa có dữ liệu VN-Index để tính")
     data["strategy"] = st
+
+    # 5b. Lịch sự kiện sắp tới
+    ecfg = cfg.get("events") or {"provider": "auto"}
+    evs = safe("events", events_auto, ecfg, manual) or {}
+    data["events"] = evs.get("items", [])
+    record("events", bool(evs), src=evs.get("_src"), warn=evs.get("_warn"),
+           error=None if evs else (ERRORS[-1] if ERRORS else "lỗi"))
 
     # 6. Tin + nhận định
     news = run("news") or {}
@@ -968,6 +1218,12 @@ def build(cfg):
     data["meta"]["sources"] = [f"{s['title']}: {s['src']}" for s in status.values() if s["ok"]]
     if ERRORS:
         data["meta"]["sources"].append("LỖI: " + " | ".join(ERRORS))
+    data["hist"] = HIST
+    try:
+        with open(os.path.join(HERE, "summaries.json"), encoding="utf-8") as f:
+            data["summaries"] = json.load(f)
+    except Exception:  # noqa
+        data["summaries"] = []
     data["config"] = public_config(cfg)
     data["catalog"] = {"blocks": CATALOG, "providers": PROVIDER_NAMES, "options": SOURCE_NAMES}
     return data
@@ -976,7 +1232,13 @@ def write_html(data, out):
     tpl_path = os.path.join(HERE, "index.html")
     with open(tpl_path, encoding="utf-8") as f:
         html = f.read()
-    js = json.dumps(sanitize_json(data), ensure_ascii=False, indent=1, allow_nan=False).replace("</", "<\\/")
+    data = sanitize_json(data)
+    hist = data.pop("hist", None)
+    js = json.dumps(data, ensure_ascii=False, indent=1, allow_nan=False)
+    if hist is not None:      # lịch sử giá: mỗi mã một dòng, không thụt lề, cho trang nhẹ
+        rows = ",\n".join(f"  {json.dumps(k)}: {json.dumps(v, separators=(',', ':'), allow_nan=False)}" for k, v in hist.items())
+        js = js[:-2] + ',\n "hist": {\n' + rows + "\n }\n}"
+    js = js.replace("</", "<\\/")
     html = re.sub(r"(<!-- DATA_START -->\s*<script id=\"market-data\" type=\"application/json\">)(.*?)(</script>)",
                   lambda mm: mm.group(1) + "\n" + js + "\n" + mm.group(3), html, flags=re.S)
     with open(out, "w", encoding="utf-8") as f:
@@ -1064,6 +1326,18 @@ def serve(port=8000, open_browser=True):
                 if body.get("refresh", True):
                     refresh()
                 return self._json({"ok": True, "running": state["running"]})
+            if self.path in ("/api/summarize", "/api/summaries/delete"):
+                import summarize as SM
+                try:
+                    if self.path == "/api/summarize":
+                        print("  đang tóm tắt…", flush=True)
+                        item = SM.summarize(body.get("input", ""), load("sources.json").get("summarize"))
+                        print(f"  tóm tắt xong ({item['method']})", flush=True)
+                        return self._json({"ok": True, "item": item})
+                    SM.delete(str(body.get("id", "")))
+                    return self._json({"ok": True})
+                except Exception as e:  # noqa
+                    return self._json({"error": str(e)}, 400)
             if self.path == "/api/refresh":
                 started = refresh()
                 return self._json({"ok": True, "started": started})

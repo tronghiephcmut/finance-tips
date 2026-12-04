@@ -153,6 +153,25 @@
       }
     ]
   },
+  "events": {
+    "_ghi_chu": "Sự kiện sắp tới hiện dưới mỗi card. items: sự kiện tự nhập {date: YYYY-MM-DD, title, card: world|commodities|vn_macro|vn_market|foreign|stocks}.",
+    "provider": "auto",
+    "days_ahead": 45,
+    "max_per_card": 3,
+    "fomc": true,
+    "nfp": true,
+    "gso": true,
+    "gso_day": 6,
+    "vn30f": true,
+    "items": []
+  },
+  "summarize": {
+    "_ghi_chu": "Không ghi key vào đây (file công khai). Key đặt ở Secrets của repo hoặc biến môi trường trên máy.",
+    "provider": "auto",
+    "gemini_model": "gemini-flash-lite-latest",
+    "model": "claude-haiku-5-5",
+    "max_input_chars": 200000
+  },
   "takeaways": {
     "provider": "rules"
   },

@@ -1,0 +1,49 @@
+name: Tóm tắt nội dung
+
+on:
+  workflow_dispatch:          # gọi từ card "Tóm tắt nội dung" trên trang
+    inputs:
+      action:
+        description: "summarize hoặc delete"
+        required: false
+        default: summarize
+      content:
+        description: "Đoạn văn bản, link bài báo hoặc link YouTube"
+        required: false
+      id:
+        description: "id bản tóm tắt cần xoá (khi action = delete)"
+        required: false
+
+concurrency:                  # chung hàng đợi với workflow cập nhật để không ghi đè index.html
+  group: bangtin-update
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  summarize:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install requests trafilatura youtube-transcript-api anthropic
+      - name: Tóm tắt
+        run: python summarize.py
+        env:
+          # truyền qua biến môi trường, không chèn trực tiếp vào lệnh shell
+          SUMMARIZE_ACTION: ${{ inputs.action }}
+          SUMMARIZE_INPUT: ${{ inputs.content }}
+          SUMMARIZE_ID: ${{ inputs.id }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}         # Gemini miễn phí (key tạo ở aistudio.google.com)
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}   # tuỳ chọn: Claude Haiku (trả phí)
+      - name: Commit
+        run: |
+          git config user.name  "bangtin-bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add summaries.json index.html
+          git commit -m "Tóm tắt nội dung $(date -u +'%Y-%m-%d %H:%M') UTC" || echo "không có thay đổi"
+          git pull --rebase origin "${GITHUB_REF_NAME}" || true
+          git push

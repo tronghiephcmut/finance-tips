@@ -8,6 +8,8 @@ fetch_data.py       lấy dữ liệu từ các nguồn, ghi vào index.html
 sources.json        chọn nguồn (provider) cho từng khối
 manual_macro.json   CPI, GDP, vùng hỗ trợ/kháng cự – số liệu không có API, nhập tay
 sample_data.json    dữ liệu mẫu (theo ảnh tham khảo) để xem thử giao diện
+summarize.py        card "Tóm tắt nội dung": đọc đoạn văn / bài báo / YouTube rồi tóm tắt
+summaries.json      các bản tóm tắt đã lưu (tối đa 40)
 ```
 
 ## Chạy
@@ -49,6 +51,8 @@ Trang tự mở tại `http://localhost:8000/index.html`. Ở chế độ này n
 Mở file `index.html` trực tiếp (double-click) thì chỉ xem được, không lưu được.
 
 ## Đổi nguồn ngay trên trang
+
+Trang không ghi nguồn dưới từng card; bấm ⚙ của card để xem nguồn đang dùng và lỗi/cảnh báo nếu có.
 
 Mỗi card có nút **⚙ Nguồn**: đổi provider, thêm/bớt mã (Yahoo), thêm/bớt RSS, bật/tắt và đổi
 thứ tự nguồn dự phòng (VN-Index: SSI → VNDirect → …; khối ngoại: SSI → lần cập nhật trước → nhập tay).
@@ -96,6 +100,46 @@ Thêm loại nguồn mới (cần code): viết hàm `ten_nguon(cfg)` trong `fet
 - Nguồn: TradingView scanner (toàn sàn trong 1 lần gọi; % tuần/tháng của TradingView), danh sách rổ từ SSI.
   Chuỗi > 2 phiên: lọc 2 phiên bằng TradingView rồi kiểm tra các phiên cũ hơn bằng lịch sử giá SSI.
 - Chỉnh trong ⚙ của card hoặc khối `stocks` trong `sources.json` (đổi `group` sang VN100, `exchange` sang HNX…).
+
+## Ngày / Tuần / Tháng và biểu đồ
+
+- Nút **Ngày / Tuần / Tháng** ở đầu trang đổi % hiển thị cho chỉ số, vàng, dầu, BTC, USD/VND, cổ phiếu
+  (đồng bộ với nút ở rổ VN30). Mục không có lịch sử giá (CPI, lãi suất, giá VCB…) vẫn hiện số theo ngày.
+- **Bấm vào một ô / dòng** để mở biểu đồ: Ngày = phiên gần nhất (điểm 15 phút), Tuần = 7 ngày, Tháng = giá đóng cửa
+  ~1 tháng. Rê chuột để xem giá từng thời điểm; có bảng số liệu bên dưới.
+- Lịch sử lấy từ Yahoo (mã nguồn Yahoo) và SSI (chỉ số, cổ phiếu VN). Mã lấy từ CNBC hay URL tuỳ chỉnh chưa có biểu đồ.
+
+## Sự kiện sắp diễn ra
+
+Dưới mỗi card có dải **Sắp diễn ra** (tối đa 3 sự kiện trong 45 ngày tới, chỉ ngày + nội dung, mỗi sự kiện hiện ở một card;
+rê chuột để xem giờ, nguồn, ngày dự kiến hay chính thức; card không có sự kiện thì ẩn dải này):
+- Fed công bố lãi suất: lấy từ lịch chính thức federalreserve.gov (ngày giờ VN = sáng hôm sau ngày họp cuối).
+- Việc làm Mỹ (NFP), Cục Thống kê công bố số liệu tháng (mặc định ngày 6), đáo hạn VN30F (thứ Năm thứ ba):
+  tính theo quy luật (ngày dự kiến), có thể lệch khi trùng ngày nghỉ.
+- CPI Mỹ, họp OPEC+, review ETF… chưa có nguồn tự động miễn phí ổn định: bấm **＋ Thêm** ở dải sự kiện để nhập
+  (ngày, nội dung, card hiển thị). Lưu vào khối `events` trong `sources.json`.
+
+## Tóm tắt nội dung
+
+Dán đoạn văn, link bài báo hoặc link YouTube rồi bấm **Tóm tắt**. Chế độ `auto` thử lần lượt:
+
+1. **Google Gemini** Flash-Lite (mặc định, miễn phí): tạo key ở https://aistudio.google.com/apikey (tài khoản Google,
+   không cần thẻ). Online: thêm secret `GEMINI_API_KEY` ở Settings → Secrets and variables → Actions của repo.
+   Trên máy: tạo file `.env` cạnh `fetch_data.py` với dòng `GEMINI_API_KEY=...` (đã có trong `.gitignore`, không bị đẩy lên)
+   rồi chạy lại `python3 fetch_data.py --serve`. Gói miễn phí có giới hạn lượt mỗi ngày, và Google có thể dùng nội dung
+   gửi lên để cải thiện sản phẩm. Google đổi tên model thì script tự chọn model Flash-Lite mới nhất.
+2. **Claude Haiku 5.5** (trả phí, ~25 đồng/bài): secret `ANTHROPIC_API_KEY`; trên máy `ant auth login`.
+3. Không có key nào: **trích câu quan trọng**, không dùng AI.
+
+(GitHub Models đã ngừng hoạt động từ 30/07/2026 nên không dùng được.)
+
+Khi một cách lỗi hoặc hết lượt, trang tự chuyển sang cách sau và ghi chú lý do dưới bản tóm tắt.
+Chọn cố định một cách trong ⚙ của card. Không ghi key vào `sources.json` (file công khai).
+
+- YouTube: dùng phụ đề nếu có; không lấy được phụ đề (YouTube hay chặn máy chủ GitHub) thì tóm tắt phần mô tả video.
+- Cài thêm trên máy: `pip install trafilatura youtube-transcript-api` (không cài vẫn chạy, đọc bài kém hơn).
+- **Lưu ý:** trên trang online, nội dung và bản tóm tắt hiện công khai, và nằm trong log Actions nếu repo công khai;
+  tối đa 60.000 ký tự khi gửi qua GitHub.
 
 ## Số liệu nhập tay
 
