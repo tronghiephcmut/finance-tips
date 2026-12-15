@@ -405,7 +405,7 @@ def idx_vndirect(sym, frm, to):
 INDEX_SOURCES = {"ssi": idx_ssi, "vndirect": idx_vndirect, "tcbs": idx_tcbs, "vietcap": idx_vietcap}
 SOURCE_NAMES = {"ssi": "SSI iBoard", "vndirect": "VNDirect", "tcbs": "TCBS", "vietcap": "Vietcap",
                 "previous": "lần cập nhật trước", "manual": "nhập tay",
-                "sjc": "SJC", "btmc": "Bảo Tín Minh Châu", "pnj": "PNJ"}
+                "sjc": "SJC", "btmc": "Bảo Tín Minh Châu", "pnj": "PNJ", "vangtoday": "vang.today", "cafef": "CafeF"}
 
 def _quote(sym, bars):
     last, prev = bars[-1]["c"], bars[-2]["c"]
@@ -668,6 +668,19 @@ def vietcombank_fx(cfg):
                     "usd_sell": float(e.get("Sell").replace(",", "")), "_src": "Vietcombank"}
     raise RuntimeError("không thấy USD trong XML")
 
+def tygiausd_free(cfg):
+    """USD/VND thị trường tự do ở tygiausd.org. Trang không ghi giờ cập nhật nên "at" là lúc lấy."""
+    import requests
+    r = requests.get("https://tygiausd.org/", headers=_UA, timeout=20)
+    row = re.search(r"<h3>\s*USD chợ đen\s*</h3>(.*?)</tr>", r.content.decode("utf-8", "replace"), re.S)
+    nums = re.findall(r"<td[^>]*>\s*([\d,]+)", row.group(1)) if row else []
+    if len(nums) != 2:
+        raise RuntimeError("tygiausd.org đổi cấu trúc trang, không đọc được giá USD tự do")
+    buy, sell = (float(n.replace(",", "")) for n in nums)
+    if not 0 < buy <= sell < 1.1 * buy:
+        raise RuntimeError(f"giá bất thường {buy}/{sell}")
+    return {"usd_buy": buy, "usd_sell": sell, "at": now_vn().strftime("%H:%M %d.%m"), "_src": "tygiausd.org"}
+
 def _gold_sjc_api():
     import requests
     r = requests.post("https://sjc.com.vn/GoldPrice/Services/PriceService.ashx",
@@ -692,33 +705,103 @@ def _gold_btmc():
     return {"buy": float(field(sjc, "pb")) / 1e6, "sell": float(field(sjc, "ps")) / 1e6, "src": "BTMC"}
 
 def _gold_pnj():
+    """API giá vàng của PNJ (nghìn đồng/chỉ), có cả vàng miếng SJC."""
     import requests
-    r = requests.get("https://giavang.pnj.com.vn/", headers=_UA, timeout=TIMEOUT)
-    m = re.search(r"SJC.{0,400}?(\d{3}[.,]\d{3})[^\d]{1,80}(\d{3}[.,]\d{3})", r.text, re.S)
-    if not m:
-        raise RuntimeError("PNJ không parse được")
-    f = lambda x: float(x.replace(".", "").replace(",", "")) / 1000   # noqa  140.000 (nghìn đ/chỉ) -> triệu/lượng
-    return {"buy": f(m.group(1)), "sell": f(m.group(2)), "src": "PNJ"}
+    r = requests.get("https://edge-api.pnj.io/ecom-frontend/v1/get-gold-price", params={"zone": "00"}, headers=_UA, timeout=TIMEOUT)
+    row = next((x for x in r.json().get("data") or [] if x.get("masp") == "SJC"), None)
+    if not row:
+        raise RuntimeError("PNJ không có dòng SJC")
+    return {"buy": float(row["giamua"]) / 100, "sell": float(row["giaban"]) / 100, "src": "PNJ"}
+
+def _gold_vangtoday():
+    """vang.today - JSON công khai, tổng hợp giá các thương hiệu; SJL1L10 = vàng miếng SJC."""
+    import requests
+    j = requests.get("https://www.vang.today/api/prices", headers=_UA, timeout=TIMEOUT).json()
+    x = j["prices"]["SJL1L10"]
+    return {"buy": float(x["buy"]) / 1e6, "sell": float(x["sell"]) / 1e6, "src": "vang.today",
+            "at": dt.datetime.fromtimestamp(int(j["timestamp"]), VN_TZ).strftime("%Y-%m-%d %H:%M")}
+
+def _gold_cafef():
+    """Bảng giá vàng của CafeF (nghìn đồng/chỉ)."""
+    import requests
+    r = requests.get("https://cafef.vn/du-lieu/Ajax/ajaxgoldprice.ashx", params={"index": 11}, headers=_UA, timeout=TIMEOUT)
+    x = next((x for x in r.json().get("Data") or [] if str(x.get("name", "")).startswith("Vàng miếng SJC")), None)
+    if not x:
+        raise RuntimeError("CafeF không có dòng SJC")
+    return {"buy": float(x["buyPrice"]) / 100, "sell": float(x["sellPrice"]) / 100, "src": "CafeF", "at": x["lastUpdated"][:16]}
+
+def _gold_previous():
+    g = previous_data().get("vn_gold") or {}
+    if not g.get("at"):
+        raise RuntimeError("lần cập nhật trước không có giá vàng")
+    return {"buy": g["buy"], "sell": g["sell"], "src": g["src"], "at": g["at"], "stale": True}
 
 def _gold_manual():
-    m = load("manual_macro.json").get("vn_gold")
-    if not m:
-        raise RuntimeError("chưa có mục vn_gold trong manual_macro.json")
-    return {"buy": m["buy"], "sell": m["sell"], "src": "nhập tay"}
+    m = load("manual_macro.json").get("vn_gold") or {}
+    if not m.get("as_of"):
+        raise RuntimeError("số nhập tay chưa ghi as_of")
+    return {"buy": m["buy"], "sell": m["sell"], "src": "nhập tay", "at": m["as_of"], "stale": True}
 
-GOLD_SOURCES = {"sjc": _gold_sjc_api, "btmc": _gold_btmc, "pnj": _gold_pnj, "manual": _gold_manual}
+GOLD_SOURCES = {"vangtoday": _gold_vangtoday, "pnj": _gold_pnj, "cafef": _gold_cafef, "sjc": _gold_sjc_api,
+                "btmc": _gold_btmc, "previous": _gold_previous, "manual": _gold_manual}
+GOLD_MAX_AGE = 3          # ngày; giá cũ hơn thì bỏ, thử nguồn khác
+OZ_PER_LUONG = 37.5 / 31.1034768
 
 def sjc_gold(cfg):
-    """Giá vàng SJC 1 lượng (triệu đồng). Thử lần lượt theo cfg["order"]."""
+    """Giá vàng miếng SJC (triệu đồng/lượng). Thử lần lượt theo cfg["order"]; "at" = lúc nguồn cập nhật (hoặc lúc lấy)."""
     errs = []
-    for name in cfg.get("order") or ["btmc", "sjc", "pnj", "manual"]:
+    for name in cfg.get("order") or list(GOLD_SOURCES):
         try:
             res = GOLD_SOURCES[name]()
-            res["_src"] = res["src"]
+            res.setdefault("at", now_vn().strftime("%Y-%m-%d %H:%M"))
+            if not _fresh(res["at"][:10], GOLD_MAX_AGE):
+                raise RuntimeError(f"số cũ ngày {ddmm(res['at'][:10])}")
+            if not 0 < res["buy"] <= res["sell"] < 2 * res["buy"]:
+                raise RuntimeError(f"giá bất thường {res['buy']}/{res['sell']}")
+            res["_src"], res["_as_of"] = res["src"], res["at"][:10]
+            if errs:
+                res["_warn"] = errs
             return res
         except Exception as e:  # noqa
-            errs.append(f"{name}: {type(e).__name__}")
+            errs.append(f"{SOURCE_NAMES.get(name, name)}: {type(e).__name__}: {str(e)[:80]}")
     raise RuntimeError("; ".join(errs))
+
+def chogia_free_gold(cfg):
+    """Giá vàng chợ đen (thị trường tự do) do Chợ Giá tổng hợp: loại "vàng bông đẹp" (triệu đồng/lượng)."""
+    import requests
+    r = requests.get("https://chogia.vn/gia-vang-cho-den-hom-nay/", headers=_UA, timeout=20)
+    row = re.search(r"<td>\s*Vàng bông đẹp\s*</td>(.*?)</tr>", r.text, re.S)
+    nums = re.findall(r"([\d.]+)\s*đ/chỉ", row.group(1)) if row else []
+    when = re.search(r"Cập nhật:\s*(\d{1,2}:\d{2}) ngày (\d{1,2})/(\d{1,2})/(\d{4})", r.text)
+    if len(nums) != 2 or not when:
+        raise RuntimeError("Chợ Giá đổi cấu trúc trang, không đọc được giá vàng chợ đen")
+    buy, sell = (float(n.replace(".", "")) / 1e5 for n in nums)      # đồng/chỉ -> triệu đồng/lượng
+    day = f"{when[4]}-{int(when[3]):02d}-{int(when[2]):02d}"
+    if not _fresh(day, GOLD_MAX_AGE):
+        raise RuntimeError(f"giá vàng chợ đen cũ, ngày {ddmm(day)}")
+    if not 0 < buy <= sell < 2 * buy:
+        raise RuntimeError(f"giá bất thường {buy}/{sell}")
+    return {"buy": buy, "sell": sell, "kind": "vàng bông đẹp", "at": f"{day} {when[1]}", "_src": "Chợ Giá", "_as_of": day}
+
+def gold_rows(gold, free, usd_oz, usd_vnd, fx_name):
+    """Dòng giá SJC và hai khoảng chênh (giá bán trừ giá bán), kèm ghi chú nêu cách tính. Thiếu số nào thì bỏ dòng đó."""
+    f1, at = lambda n: fmt_vn(n, 1), lambda x: f"{x['at'][11:]} {ddmm(x['at'][:10])}".strip()
+    sell = gold["sell"]
+    rows = [{"label": "Vàng SJC bán ra", "value": sell, "unit": " tr", "decimals": 1}]
+    notes = [f"Vàng miếng SJC mua {f1(gold['buy'])} – bán {f1(sell)} triệu đồng/lượng "
+             f"({'số cũ, ' if gold.get('stale') else ''}{gold['src']}, {at(gold)})."]
+    def gap(label, base):
+        rows.append({"label": label, "value": round(sell - base, 2), "unit": " tr", "decimals": 1,
+                     "sub": f"{sfmt((sell / base - 1) * 100, 1)}%"})
+    if usd_oz and usd_vnd:
+        world = usd_oz * OZ_PER_LUONG * usd_vnd / 1e6
+        gap("SJC so với thế giới", world)
+        notes.append(f"Thế giới quy đổi {f1(world)} triệu đồng/lượng ({fmt_vn(usd_oz, 0)} USD/oz × {fmt_vn(usd_vnd, 0)} đ, {fx_name}; chưa gồm thuế, phí).")
+    if free:
+        gap("SJC so với chợ đen", free["sell"])
+        notes.append(f"Chợ đen ({free['kind']}) mua {f1(free['buy'])} – bán {f1(free['sell'])} triệu đồng/lượng "
+                     f"(Chợ Giá, {at(free)}; giá tham khảo, khác loại với vàng miếng SJC).")
+    return rows, notes
 
 # ----------------------------------------------------------------- FRED (API key tùy chọn → CSV → nhập tay)
 def fred_series(cfg):
@@ -984,7 +1067,9 @@ PROVIDERS = {
     "quotes": {"yahoo": quotes, "cnbc": quotes, "tradingview": quotes},
     "fred": {"fred": fred_series},
     "vn_fx": {"vietcombank": vietcombank_fx},
+    "vn_fx_free": {"tygiausd": tygiausd_free},
     "gold": {"sjc": sjc_gold, "auto": sjc_gold},
+    "gold_free": {"chogia": chogia_free_gold},
     "vn_index": {"auto": vn_index_auto, "vnstock": vnstock_index},
     "vn_foreign": {"auto": foreign_auto, "manual": foreign_manual, "vnstock": vnstock_foreign},
     "news": {"rss": rss_news},
@@ -1006,8 +1091,13 @@ CATALOG = {
     "crypto": {"card": "commodities", "kind": "quotes", "title": "Tiền số", "providers": ["yahoo", "cnbc", "tradingview"], "hint": YAHOO_HINT},
     "fx_world": {"card": "commodities", "kind": "quotes", "title": "Tỷ giá quốc tế", "providers": ["yahoo", "cnbc", "tradingview"], "hint": YAHOO_HINT},
     "vn_gold": {"card": "commodities", "kind": "gold", "title": "Vàng SJC trong nước", "providers": ["sjc"],
-                "order_options": ["btmc", "sjc", "pnj", "manual"], "hint": "Thử lần lượt theo thứ tự đã bật."},
+                "order_options": ["vangtoday", "pnj", "cafef", "sjc", "btmc", "previous", "manual"],
+                "hint": "Thử lần lượt theo thứ tự đã bật, bỏ qua giá cũ quá 3 ngày. Số nhập tay (manual_macro.json → vn_gold) phải ghi as_of."},
+    "vn_gold_free": {"card": "commodities", "kind": "gold_free", "title": "Vàng chợ đen", "providers": ["chogia"],
+                     "hint": "Giá vàng bông đẹp trên thị trường tự do do chogia.vn tổng hợp, dùng để tính chênh với SJC. Giá tham khảo."},
     "vn_fx": {"card": "vn_macro", "kind": "vn_fx", "title": "Tỷ giá USD/VND", "providers": ["vietcombank"]},
+    "vn_fx_free": {"card": "vn_macro", "kind": "vn_fx_free", "title": "USD/VND tự do", "providers": ["tygiausd"],
+                   "hint": "Giá USD thị trường tự do do tygiausd.org công bố, so với giá bán của Vietcombank. Giá tham khảo."},
     "vn_macro_manual": {"card": "vn_macro", "kind": "manual", "title": "CPI, GDP, lãi suất", "providers": ["manual"],
                         "hint": "Không có API ổn định: sửa số trong manual_macro.json."},
     "vn_index": {"card": "vn_market", "kind": "vn_index", "title": "Chỉ số VN", "providers": ["auto", "vnstock"],
@@ -1034,7 +1124,7 @@ CATALOG = {
     "news": {"card": "news", "kind": "news", "title": "Tin tức RSS", "providers": ["rss"],
              "hint": "Thêm/bớt nguồn tin: tên + đường dẫn RSS. Google News: https://news.google.com/rss/search?q=site:bloomberg.com+markets&hl=en"},
 }
-PROVIDER_NAMES = {"extractive": "Trích câu (miễn phí)", "gemini": "Google Gemini (miễn phí)", "yahoo": "Yahoo Finance", "cnbc": "CNBC", "tradingview": "TradingView", "url": "URL tuỳ chỉnh", "fred": "FRED", "vietcombank": "Vietcombank", "rss": "RSS",
+PROVIDER_NAMES = {"tygiausd": "tygiausd.org", "chogia": "Chợ Giá", "extractive": "Trích câu (miễn phí)", "gemini": "Google Gemini (miễn phí)", "yahoo": "Yahoo Finance", "cnbc": "CNBC", "tradingview": "TradingView", "url": "URL tuỳ chỉnh", "fred": "FRED", "vietcombank": "Vietcombank", "rss": "RSS",
                   "auto": "Tự động (thử theo thứ tự)", "sjc": "Tự động (thử theo thứ tự)", "vnstock": "vnstock",
                   "manual": "Nhập tay", "rules": "Quy tắc (miễn phí)", "claude": "Claude API"}
 SECRET_KEYS = ("api_key", "key", "token", "secret")
@@ -1107,24 +1197,43 @@ def build(cfg):
             fxw[k]["decimals"] = 3
     cv = list(cm.values())
     data["commodities"] = {"tiles": cv[:6], "rows": cv[6:] + list(cr.values()) + list(fxw.values()), "notes": []}
-    gold = run("vn_gold")
+    fx = run("vn_fx")
+    gold, free = run("vn_gold"), run("vn_gold_free")
     if gold:
-        data["commodities"]["notes"].append(
-            f"Vàng SJC {fmt_vn(gold['buy'], 1)}–{fmt_vn(gold['sell'], 1)} triệu đồng/lượng (nguồn {gold.get('src', 'SJC')}).")
+        spot = safe("vàng thế giới giao ngay", _q_tradingview, (cfg.get("vn_gold") or {}).get("world_symbol", "TVC:GOLD"))
+        usd_oz = spot[0] if spot else (cm.get("Vàng (USD/oz)") or {}).get("value")
+        usd_vnd, fx_name = ((fx["usd_sell"], "Vietcombank bán") if fx
+                            else ((fxw.get("USD/VND") or {}).get("value"), "tỷ giá quốc tế"))
+        rows, notes = gold_rows(gold, free, usd_oz, usd_vnd, fx_name)
+        data["commodities"]["rows"] = rows + data["commodities"]["rows"]
+        data["commodities"]["notes"] += notes
+        data["vn_gold"] = gold             # lần chạy sau dùng làm số dự phòng ("previous")
+        status["vn_gold"]["stale"] = bool(gold.get("stale"))
 
     # 3. Vĩ mô VN
-    fx = run("vn_fx")
     manual = safe("manual_macro", load, (cfg.get("vn_macro_manual") or {}).get("file", "manual_macro.json")) or {}
     record("vn_macro_manual", bool(manual), src="nhập tay (manual_macro.json)" if manual else None,
            error=None if manual else "không đọc được manual_macro.json")
     tiles = []
     if fx:
         tiles.append({"label": "USD/VND (VCB bán)", "value": fx["usd_sell"], "decimals": 0, "sub": f"mua {fmt_vn(fx['usd_buy'], 0)}"})
+    fx_free, fx_notes = run("vn_fx_free"), []
+    if fx_free:
+        buy, sell = fx_free["usd_buy"], fx_free["usd_sell"]
+        tile = {"label": "USD/VND tự do (bán)", "value": sell, "decimals": 0, "sub": f"mua {fmt_vn(buy, 0)}"}
+        note = f"USD tự do mua {fmt_vn(buy, 0)} – bán {fmt_vn(sell, 0)} đ (tygiausd.org, lấy lúc {fx_free['at']}; giá tham khảo)"
+        if fx:
+            diff = sell - fx["usd_sell"]
+            pct = sfmt(diff / fx["usd_sell"] * 100)
+            tile["sub"] = f"{sfmt(diff, 0)} đ ({pct}%) so với VCB"
+            note += f"; giá bán chênh {sfmt(diff, 0)} đ ({pct}%) so với Vietcombank"
+        tiles.append(tile)
+        fx_notes.append(note + ".")
     for k in ("cpi_yoy", "gdp"):
         if k in manual:
             tiles.append({**no_comments(manual[k]), "unit": "%"})
     data["vn_macro"] = {"tiles": tiles, "rows": [no_comments(r) for r in manual.get("rates", {}).get("rows", [])],
-                        "notes": manual.get("notes", [])}
+                        "notes": fx_notes + manual.get("notes", [])}
 
     # 4. Chứng khoán VN
     vi = run("vn_index") or {}

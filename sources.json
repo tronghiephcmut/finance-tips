@@ -102,15 +102,23 @@
   "vn_fx": {
     "provider": "vietcombank"
   },
+  "vn_fx_free": {
+    "provider": "tygiausd"
+  },
   "vn_gold": {
     "provider": "sjc",
     "order": [
-      "btmc",
-      "sjc",
+      "vangtoday",
       "pnj",
-      "manual"
+      "cafef",
+      "sjc",
+      "btmc",
+      "previous"
     ],
-    "_ghi_chu": "sjc chặn IP nước ngoài; chạy trên GitHub nên để btmc trước nếu muốn nhanh hơn"
+    "_ghi_chu": "Giá vàng miếng SJC. sjc và btmc có thể chặn IP nước ngoài (GitHub) nên để sau. previous: số lần trước, có ghi giờ."
+  },
+  "vn_gold_free": {
+    "provider": "chogia"
   },
   "vn_macro_manual": {
     "provider": "manual",

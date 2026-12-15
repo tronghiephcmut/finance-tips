@@ -17,8 +17,8 @@ Không có.
 ## Vấn đề đã biết
 
 - Nguồn TCBS và Vietcap cho VN-Index đang lỗi (12/2026), để cuối thứ tự dự phòng.
-- Một máy Windows (Python 3.14): `import yfinance` bị chính sách Application Control chặn thư viện numpy, nên chưa lấy
-  được dữ liệu Yahoo trên máy đó. Bản chạy trên GitHub Actions không liên quan.
+- Nguồn vàng vang.today, PNJ, CafeF, chogia.vn và nguồn USD tự do tygiausd.org mới thử từ mạng Việt Nam (15/12/2026); chưa rõ có chặn IP của GitHub Actions không.
+  Sau khi push, xem ⚙ của card Hàng hóa để biết nguồn nào chạy.
 
 ## Quyết định và lý do
 

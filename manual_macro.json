@@ -85,7 +85,8 @@
     "sub": "tuần gần nhất"
   },
   "vn_gold": {
-    "_ghi_chu": "Triệu đồng/lượng, dùng khi mọi nguồn vàng lỗi",
+    "_ghi_chu": "Triệu đồng/lượng. Chỉ dùng khi bật nguồn manual cho vn_gold và as_of (YYYY-MM-DD) chưa quá 3 ngày.",
+    "as_of": "",
     "buy": 140.0,
     "sell": 143.0
   }

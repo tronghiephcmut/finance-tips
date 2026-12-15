@@ -39,7 +39,9 @@ Muốn chia sẻ: đẩy `index.html` lên GitHub Pages / Netlify (kéo-thả) h
 | VN-Index, VN30, HNX-Index | `"provider": "auto"` thử lần lượt SSI → VNDirect → TCBS → Vietcap (TCBS/Vietcap đang lỗi 12/2026); chỉ số phụ trong `"extra"` | `vnstock` (đã rời PyPI, cài theo hướng dẫn tại vnstock.vn rồi đổi provider), Fireant, SSI iBoard |
 | Khối ngoại, độ rộng, giá trị khớp lệnh | SSI iBoard (tự động) → số lần cập nhật trước → nhập tay `foreign` trong `manual_macro.json` | Fireant, FiinTrade (cần tài khoản) |
 | Tỷ giá USD/VND | Vietcombank XML công khai | NHNN (tỷ giá trung tâm, trang web), `exchangerate.host` |
-| Vàng SJC | sjc.com.vn | DOJI, PNJ (trang công khai, cần parse HTML) |
+| USD/VND tự do | tygiausd.org (HTML), kèm chênh lệch giá bán so với Vietcombank | Chưa có; chogia.vn lệch với nguồn khác nên không dùng |
+| Vàng SJC | vang.today (JSON) → PNJ → CafeF → sjc.com.vn → Bảo Tín Minh Châu, tự động | Số lần cập nhật trước (tối đa 3 ngày, có ghi giờ) |
+| Vàng chợ đen | chogia.vn (vàng bông đẹp, đọc từ trang HTML) | Chưa có; lỗi thì bỏ dòng này |
 | CPI, GDP, tiền tệ | GSO (gso.gov.vn), NHNN – công bố định kỳ | World Bank API (chậm hơn) |
 | Tin tức | RSS CafeF, VnExpress Kinh doanh, Google News RSS (Reuters, Bloomberg) | Vietstock RSS, Tinnhanhchungkhoan RSS |
 
@@ -133,6 +135,15 @@ Thêm loại nguồn mới (cần code): viết hàm `ten_nguon(cfg)` trong `fet
 - **Bấm vào một ô / dòng** để mở biểu đồ: Ngày = phiên gần nhất (điểm 15 phút), Tuần = 7 ngày, Tháng = giá đóng cửa
   ~1 tháng. Rê chuột để xem giá từng thời điểm; có bảng số liệu bên dưới.
 - Lịch sử lấy từ Yahoo (mã nguồn Yahoo) và SSI (chỉ số, cổ phiếu VN). Mã lấy từ CNBC hay URL tuỳ chỉnh chưa có biểu đồ.
+
+## Vàng trong nước và chênh lệch
+
+Card Hàng hóa & tiền tệ có 3 dòng, đơn vị triệu đồng/lượng, đều so **giá bán với giá bán**:
+- **Vàng SJC bán ra**: vàng miếng SJC.
+- **SJC so với thế giới**: trừ đi giá giao ngay (TradingView) × 37,5/31,1035 × USD/VND Vietcombank bán; chưa gồm thuế, phí.
+- **SJC so với chợ đen**: trừ đi giá vàng bông đẹp của chogia.vn. Giá tham khảo từ một nguồn, khác loại với vàng miếng SJC.
+
+Ghi chú dưới card nêu nguồn và giờ của từng số. Nguồn nào lỗi thì bỏ dòng tương ứng, không thay bằng số nhập tay cũ.
 
 ## Sự kiện sắp diễn ra
 
