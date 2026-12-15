@@ -1,18 +1,17 @@
 {
-  "_ghi_chu": "Số liệu công bố theo tháng/quý (GSO, NHNN) - không có API ổn định, cập nhật tay khi có số mới.",
+  "_ghi_chu": "cpi_yoy và gdp chỉ dùng khi nguồn tự động (Cục Thống kê) lỗi. Lãi suất, M2: cập nhật tay khi có số mới.",
   "cpi_yoy": {
-    "value": 5.08,
-    "label": "CPI T9 (YoY)",
-    "sub": "công bố 03.10"
+    "value": 3.14,
+    "label": "CPI T11/2026 (YoY)",
+    "sub": "công bố 03.12"
   },
   "gdp": {
     "value": 9.95,
-    "label": "GDP Q3",
+    "label": "GDP quý III/2026",
     "sub": "9T: 9,01%"
   },
   "notes": [
-    "Tiền tệ: OMO giữ 4,5%/năm.",
-    "Số liệu gần nhất: CPI 9 tháng bình quân +4,52%; GDP 9 tháng +9,01%."
+    "Tiền tệ: OMO giữ 4,5%/năm."
   ],
   "foreign": {
     "_ghi_chu": "Chỉ dùng khi SSI và số lần trước đều lỗi. Đơn vị tỷ đồng, bán ròng ghi số âm. BẮT BUỘC ghi as_of (ngày phiên, YYYY-MM-DD) để trang báo đúng ngày.",
@@ -57,7 +56,7 @@
     "events": []
   },
   "rates": {
-    "_ghi_chu": "Không có API công khai; TradingView lấy từ NHNN. Cập nhật khi có số mới (sbv.gov.vn).",
+    "_ghi_chu": "Cập nhật khi có số mới (sbv.gov.vn, mục Lãi suất). Dòng có max_age_days tự ẩn khi as_of cũ quá số ngày đó. M2: TradingEconomics/ADB, số cả năm.",
     "rows": [
       {
         "label": "Lãi suất tái cấp vốn",
@@ -66,15 +65,17 @@
       },
       {
         "label": "LS liên ngân hàng ON",
-        "value": 6.31,
+        "value": 5.29,
         "unit": "%",
-        "change": -0.42
+        "sub": "14.12",
+        "as_of": "2026-12-14",
+        "max_age_days": 7
       },
       {
-        "label": "Cung tiền M2 (nghìn tỷ)",
-        "value": 17914.6,
+        "label": "M2 cuối 2025 (nghìn tỷ)",
+        "value": 19444.5,
         "decimals": 0,
-        "pct": 11.97
+        "pct": 8.54
       }
     ]
   },

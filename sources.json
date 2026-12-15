@@ -105,6 +105,9 @@
   "vn_fx_free": {
     "provider": "tygiausd"
   },
+  "vn_macro_auto": {
+    "provider": "nso"
+  },
   "vn_gold": {
     "provider": "sjc",
     "order": [

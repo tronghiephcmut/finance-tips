@@ -6,7 +6,7 @@ Trang HTML tĩnh + script Python. Không cần server, không cần Claude API.
 index.html          giao diện, chứa khối JSON dữ liệu (được script ghi đè)
 fetch_data.py       lấy dữ liệu từ các nguồn, ghi vào index.html
 sources.json        chọn nguồn (provider) cho từng khối
-manual_macro.json   CPI, GDP, vùng hỗ trợ/kháng cự – số liệu không có API, nhập tay
+manual_macro.json   lãi suất, M2, vùng hỗ trợ/kháng cự – số liệu không có API, nhập tay
 sample_data.json    dữ liệu mẫu (theo ảnh tham khảo) để xem thử giao diện
 summarize.py        card "Tóm tắt nội dung": đọc đoạn văn / bài báo / YouTube rồi tóm tắt
 summaries.json      các bản tóm tắt đã lưu (tối đa 40)
@@ -42,7 +42,8 @@ Muốn chia sẻ: đẩy `index.html` lên GitHub Pages / Netlify (kéo-thả) h
 | USD/VND tự do | tygiausd.org (HTML), kèm chênh lệch giá bán so với Vietcombank | Chưa có; chogia.vn lệch với nguồn khác nên không dùng |
 | Vàng SJC | vang.today (JSON) → PNJ → CafeF → sjc.com.vn → Bảo Tín Minh Châu, tự động | Số lần cập nhật trước (tối đa 3 ngày, có ghi giờ) |
 | Vàng chợ đen | chogia.vn (vàng bông đẹp, đọc từ trang HTML) | Chưa có; lỗi thì bỏ dòng này |
-| CPI, GDP, tiền tệ | GSO (gso.gov.vn), NHNN – công bố định kỳ | World Bank API (chậm hơn) |
+| CPI (tháng), GDP (quý) | Cục Thống kê, API bài viết nso.gov.vn, tự động | Số lần cập nhật trước → `manual_macro.json` |
+| Lãi suất, M2 | Nhập tay trong `manual_macro.json` (sbv.gov.vn chặn truy cập tự động) | Lãi suất qua đêm tự ẩn sau 7 ngày kể từ `as_of` |
 | Tin tức | RSS CafeF, VnExpress Kinh doanh, Google News RSS (Reuters, Bloomberg) | Vietstock RSS, Tinnhanhchungkhoan RSS |
 
 Nguồn uy tín nhưng **không có API** (dùng để đối chiếu): CafeF, Vietstock, FiinTrade, SSI iBoard, Bloomberg, Reuters.

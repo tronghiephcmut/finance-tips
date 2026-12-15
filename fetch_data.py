@@ -13,7 +13,7 @@ provider hợp lệ nằm ở CATALOG bên dưới; trang web đọc CATALOG đ�
 cho từng card. Thêm nguồn mới: viết hàm nhận (cfg) trả về dữ liệu, đăng ký vào PROVIDERS.
 Nguồn nào lỗi thì khối đó để trống (hoặc dùng số lần trước, có ghi ngày), lỗi ghi ở cuối card.
 """
-import argparse, json, math, os, re, sys, time, datetime as dt
+import argparse, html, json, math, os, re, sys, time, datetime as dt
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 VN_TZ = dt.timezone(dt.timedelta(hours=7))
@@ -681,6 +681,85 @@ def tygiausd_free(cfg):
         raise RuntimeError(f"giá bất thường {buy}/{sell}")
     return {"usd_buy": buy, "usd_sell": sell, "at": now_vn().strftime("%H:%M %d.%m"), "_src": "tygiausd.org"}
 
+# ----------------------------------------------------------------- CPI, GDP (Cục Thống kê, nso.gov.vn)
+NSO_API = "https://www.nso.gov.vn/wp-json/wp/v2/posts"
+VN_MONTHS = {w: i for i, w in enumerate(("một", "hai", "ba", "tư", "năm", "sáu", "bảy", "tám", "chín", "mười", "mười một", "mười hai"), 1)}
+_PCT = r"(tăng|giảm)(?: nhẹ)? ([\d,]+)%"
+
+def _nso_text(s):
+    s = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", s)))
+    return re.sub(r"(?<=[\d,]) +(?=[\d,]*%)", "", re.sub(r"(?<=\d) +(?=%)", "", s)).strip()   # trang hay tách số: "5,6 0 %"
+
+def _signed(m):
+    return (-1 if m[1] == "giảm" else 1) * float(m[2].replace(",", "."))
+
+def parse_cpi(title, text):
+    """Bài "Chỉ số giá tiêu dùng… tháng X… năm Y" -> {month, year, yoy, mom, avg}; avg là bình quân từ đầu năm."""
+    t = re.search(r"tháng (mười hai|mười một|mười|\w+)", title.lower())
+    month = VN_MONTHS.get(t[1]) or (int(t[1]) if t and t[1].isdigit() else None) if t else None
+    year = re.search(r"năm (\d{4})\s*$", title)
+    head = re.split(r"Chỉ số giá vàng|Trong mức (?:tăng|giảm)", text)[0]
+    yoy = (re.search(r"So với cùng kỳ năm trước, CPI tháng [^,.;\d]*?" + _PCT, head)
+           or re.search(_PCT + r" so với cùng kỳ năm", head))
+    mom = re.search(_PCT + r" so với tháng trước", head)
+    avg = re.search(r"(?:Bình quân|Tính chung)[^.;]*?CPI " + _PCT, head)
+    if not (month and 1 <= month <= 12 and year and yoy):
+        raise RuntimeError("Cục Thống kê đổi cách viết, không đọc được CPI")
+    return {"month": month, "year": int(year[1]), "yoy": _signed(yoy),
+            "mom": _signed(mom) if mom else None, "avg": _signed(avg) if avg else None}
+
+def parse_gdp(text):
+    """Báo cáo kinh tế - xã hội theo quý -> {quarter, year, yoy}."""
+    m = re.search(r"\(GDP\) quý (IV|I{1,3})/(\d{4})([^.%]*?)([\d,]+)% so với cùng kỳ", text)
+    if not m:
+        raise RuntimeError("Cục Thống kê đổi cách viết, không đọc được GDP")
+    value = float(m[4].replace(",", "."))
+    return {"quarter": m[1], "year": int(m[2]), "yoy": -value if re.search(r"giảm\s*$", m[3]) else value}
+
+def _nso_get(path="", **params):
+    """Tên miền nso.gov.vn đôi lúc không phân giải được, nên thử lại vài lần."""
+    import requests
+    for wait in (3, 6, None):
+        try:
+            return requests.get(NSO_API + path, params=params, headers=_UA, timeout=25).json()
+        except requests.ConnectionError:
+            if wait is None:
+                raise
+            time.sleep(wait)
+
+def _nso_post(search, want):
+    """Bài mới nhất có tiêu đề thoả want(): tìm theo tiêu đề trước, rồi chỉ tải nội dung một bài."""
+    for p in _nso_get(search=search, orderby="date", per_page=50, _fields="id,date,title"):
+        title = _nso_text(p["title"]["rendered"])
+        if want(title.lower()):
+            c = _nso_get(f"/{p['id']}", _fields="content")
+            return title, _nso_text(c["content"]["rendered"]), p["date"][:10]
+    raise RuntimeError(f"nso.gov.vn không có bài '{search}'")
+
+def nso_macro(cfg):
+    """CPI theo tháng và GDP theo quý từ bài công bố của Cục Thống kê. Phần nào lỗi thì dùng số lần cập nhật trước."""
+    prev, out, warn = previous_data().get("vn_macro_auto") or {}, {}, []
+    def cpi():
+        title, text, day = _nso_post("chỉ số giá tiêu dùng chỉ số giá vàng", lambda t: t.startswith("chỉ số giá tiêu dùng"))
+        return {**parse_cpi(title, text), "published": day}
+    def gdp():
+        _, text, day = _nso_post("báo cáo tình hình kinh tế xã hội quý", lambda t: t.startswith("báo cáo tình hình kinh tế") and " quý " in t)
+        return {**parse_gdp(text), "published": day}
+    for key, name, fn in (("cpi", "CPI", cpi), ("gdp", "GDP", gdp)):
+        try:
+            out[key] = fn()
+        except Exception as e:  # noqa
+            warn.append(f"{name}: {type(e).__name__}: {str(e)[:120]}" + ("; dùng số lần cập nhật trước" if prev.get(key) else ""))
+            if prev.get(key):
+                out[key] = prev[key]
+    if not out:
+        raise RuntimeError("; ".join(warn))
+    if out.get("cpi"):                    # tháng trước thường có số trong khoảng ngày 3-6
+        now, c = now_vn(), out["cpi"]
+        if now.year * 12 + now.month - (c["year"] * 12 + c["month"]) > (1 if now.day > 10 else 2):
+            warn.append(f"CPI mới nhất là tháng {c['month']}/{c['year']}, có thể đã có số mới hơn")
+    return {**out, "_src": "Cục Thống kê", "_warn": warn, "_as_of": max(v["published"] for v in out.values())}
+
 def _gold_sjc_api():
     import requests
     r = requests.post("https://sjc.com.vn/GoldPrice/Services/PriceService.ashx",
@@ -1068,6 +1147,7 @@ PROVIDERS = {
     "fred": {"fred": fred_series},
     "vn_fx": {"vietcombank": vietcombank_fx},
     "vn_fx_free": {"tygiausd": tygiausd_free},
+    "vn_macro_auto": {"nso": nso_macro},
     "gold": {"sjc": sjc_gold, "auto": sjc_gold},
     "gold_free": {"chogia": chogia_free_gold},
     "vn_index": {"auto": vn_index_auto, "vnstock": vnstock_index},
@@ -1098,8 +1178,10 @@ CATALOG = {
     "vn_fx": {"card": "vn_macro", "kind": "vn_fx", "title": "Tỷ giá USD/VND", "providers": ["vietcombank"]},
     "vn_fx_free": {"card": "vn_macro", "kind": "vn_fx_free", "title": "USD/VND tự do", "providers": ["tygiausd"],
                    "hint": "Giá USD thị trường tự do do tygiausd.org công bố, so với giá bán của Vietcombank. Giá tham khảo."},
-    "vn_macro_manual": {"card": "vn_macro", "kind": "manual", "title": "CPI, GDP, lãi suất", "providers": ["manual"],
-                        "hint": "Không có API ổn định: sửa số trong manual_macro.json."},
+    "vn_macro_auto": {"card": "vn_macro", "kind": "vn_macro_auto", "title": "CPI, GDP", "providers": ["nso"],
+                      "hint": "Bài công bố của Cục Thống kê: CPI đầu mỗi tháng, GDP đầu mỗi quý."},
+    "vn_macro_manual": {"card": "vn_macro", "kind": "manual", "title": "Lãi suất, M2", "providers": ["manual"],
+                        "hint": "Sửa số trong manual_macro.json; dòng có max_age_days tự ẩn khi as_of quá hạn. CPI, GDP ở đó chỉ dùng khi nguồn tự động lỗi."},
     "vn_index": {"card": "vn_market", "kind": "vn_index", "title": "Chỉ số VN", "providers": ["auto", "vnstock"],
                  "order_options": ["ssi", "vndirect", "tcbs", "vietcap"],
                  "hint": "extra: chỉ số phụ, cách nhau dấu phẩy (VN30, HNXINDEX, HNX30, VN100). Nguồn thử lần lượt theo thứ tự đã bật."},
@@ -1124,7 +1206,7 @@ CATALOG = {
     "news": {"card": "news", "kind": "news", "title": "Tin tức RSS", "providers": ["rss"],
              "hint": "Thêm/bớt nguồn tin: tên + đường dẫn RSS. Google News: https://news.google.com/rss/search?q=site:bloomberg.com+markets&hl=en"},
 }
-PROVIDER_NAMES = {"tygiausd": "tygiausd.org", "chogia": "Chợ Giá", "extractive": "Trích câu (miễn phí)", "gemini": "Google Gemini (miễn phí)", "yahoo": "Yahoo Finance", "cnbc": "CNBC", "tradingview": "TradingView", "url": "URL tuỳ chỉnh", "fred": "FRED", "vietcombank": "Vietcombank", "rss": "RSS",
+PROVIDER_NAMES = {"nso": "Cục Thống kê", "tygiausd": "tygiausd.org", "chogia": "Chợ Giá", "extractive": "Trích câu (miễn phí)", "gemini": "Google Gemini (miễn phí)", "yahoo": "Yahoo Finance", "cnbc": "CNBC", "tradingview": "TradingView", "url": "URL tuỳ chỉnh", "fred": "FRED", "vietcombank": "Vietcombank", "rss": "RSS",
                   "auto": "Tự động (thử theo thứ tự)", "sjc": "Tự động (thử theo thứ tự)", "vnstock": "vnstock",
                   "manual": "Nhập tay", "rules": "Quy tắc (miễn phí)", "claude": "Claude API"}
 SECRET_KEYS = ("api_key", "key", "token", "secret")
@@ -1229,11 +1311,25 @@ def build(cfg):
             note += f"; giá bán chênh {sfmt(diff, 0)} đ ({pct}%) so với Vietcombank"
         tiles.append(tile)
         fx_notes.append(note + ".")
-    for k in ("cpi_yoy", "gdp"):
-        if k in manual:
-            tiles.append({**no_comments(manual[k]), "unit": "%"})
-    data["vn_macro"] = {"tiles": tiles, "rows": [no_comments(r) for r in manual.get("rates", {}).get("rows", [])],
-                        "notes": fx_notes + manual.get("notes", [])}
+    auto = run("vn_macro_auto") or {}
+    c, g = auto.get("cpi"), auto.get("gdp")
+    if c:
+        tiles.append({"label": f"CPI T{c['month']}/{c['year']} (YoY)", "value": c["yoy"], "unit": "%",
+                      "sub": f"{sfmt(c['mom'])}% so với tháng trước" if c.get("mom") is not None else f"công bố {ddmm(c['published'])}"})
+        if c.get("avg") is not None:
+            fx_notes.append(f"CPI bình quân {c['month']} tháng {c['year']}: {sfmt(c['avg'])}% so với cùng kỳ (Cục Thống kê, {ddmm(c['published'])}).")
+    elif "cpi_yoy" in manual:
+        tiles.append({**no_comments(manual["cpi_yoy"]), "unit": "%"})
+    if g:
+        tiles.append({"label": f"GDP quý {g['quarter']}/{g['year']}", "value": g["yoy"], "unit": "%", "sub": f"công bố {ddmm(g['published'])}"})
+    elif "gdp" in manual:
+        tiles.append({**no_comments(manual["gdp"]), "unit": "%"})
+    if auto:
+        data["vn_macro_auto"] = auto       # lần chạy sau dùng làm số dự phòng
+    rows = [no_comments(r) for r in manual.get("rates", {}).get("rows", [])]
+    rows = [{k: v for k, v in r.items() if k not in ("as_of", "max_age_days")} for r in rows
+            if not r.get("max_age_days") or _fresh(r.get("as_of"), r["max_age_days"])]
+    data["vn_macro"] = {"tiles": tiles, "rows": rows, "notes": fx_notes + manual.get("notes", [])}
 
     # 4. Chứng khoán VN
     vi = run("vn_index") or {}
