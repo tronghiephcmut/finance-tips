@@ -69,6 +69,12 @@ Mỗi máy cần cài Git, Python và đăng nhập GitHub một lần.
 Trong app Claude (tab Code), dự án này có sẵn nút **Git ▾** ở hàng dưới ô nhập: bấm vào rồi chọn một trong 4 việc trên.
 Nút do `.claude/skills/git-menu/` vẽ, chỉ Claude dùng; công cụ khác thì mở menu bằng các file ở trên.
 
+## Claude Code với model GLM (Z.ai)
+
+Nhấp đúp `claude-glm.bat` (Mac/Linux: `python3 claude_glm.py`) để mở Claude Code trong terminal, chạy bằng GLM thay cho Claude.
+Cần gói GLM Coding Plan của Z.ai và `npm install -g @anthropic-ai/claude-code`. Chương trình hỏi key mỗi lần mở; muốn khỏi nhập
+lại thì thêm dòng `ZAI_API_KEY=...` vào file `.env`. Chỉ có tác dụng trong cửa sổ đó. Code và nội dung chat được gửi cho Z.ai.
+
 ## Đổi nguồn ngay trên trang
 
 Trang không ghi nguồn dưới từng card; bấm ⚙ của card để xem nguồn đang dùng và lỗi/cảnh báo nếu có.
