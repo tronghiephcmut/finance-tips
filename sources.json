@@ -146,6 +146,10 @@
       {
         "name": "Reuters (Google News)",
         "url": "https://news.google.com/rss/search?q=site:reuters.com+markets&hl=en"
+      },
+      {
+        "name": "Project-Syndicate",
+        "url": "https://www.project-syndicate.org/"
       }
     ]
   },
