@@ -10,6 +10,9 @@ manual_macro.json   CPI, GDP, vùng hỗ trợ/kháng cự – số liệu khôn
 sample_data.json    dữ liệu mẫu (theo ảnh tham khảo) để xem thử giao diện
 summarize.py        card "Tóm tắt nội dung": đọc đoạn văn / bài báo / YouTube rồi tóm tắt
 summaries.json      các bản tóm tắt đã lưu (tối đa 40)
+check.py            kiểm tra chung trước khi commit: python check.py
+AGENTS.md           quy tắc cho mọi công cụ AI (Claude, Codex, Gemini, Cursor…)
+docs/STATUS.md      việc đang làm dở, để chuyển máy hoặc chuyển công cụ AI
 ```
 
 ## Chạy
