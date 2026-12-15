@@ -18,7 +18,9 @@ Không có.
 
 - Nguồn TCBS và Vietcap cho VN-Index đang lỗi (12/2026), để cuối thứ tự dự phòng.
 - Từ GitHub Actions đã chạy được (15/12/2026): vang.today, chogia.vn, tygiausd.org. Chưa thử từ đó: PNJ, CafeF
-  (chỉ được gọi khi vang.today lỗi) và nso.gov.vn (CPI, GDP; tên miền đôi lúc không phân giải được, đã có thử lại).
+  (chỉ được gọi khi vang.today lỗi).
+- nso.gov.vn (CPI, GDP) chạy được từ mạng Việt Nam nhưng không trả dữ liệu cho GitHub Actions (15/12/2026), nên có
+  Trading Economics làm nguồn thứ hai; nguồn này chưa rõ có chạy được từ GitHub không.
 - sbv.gov.vn từ chối request tự động (15/12/2026) nên lãi suất qua đêm, M2 vẫn nhập tay. TradingView chậm hơn 1–2 tháng.
 
 ## Quyết định và lý do

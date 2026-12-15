@@ -42,7 +42,7 @@ Muốn chia sẻ: đẩy `index.html` lên GitHub Pages / Netlify (kéo-thả) h
 | USD/VND tự do | tygiausd.org (HTML), kèm chênh lệch giá bán so với Vietcombank | Chưa có; chogia.vn lệch với nguồn khác nên không dùng |
 | Vàng SJC | vang.today (JSON) → PNJ → CafeF → sjc.com.vn → Bảo Tín Minh Châu, tự động | Số lần cập nhật trước (tối đa 3 ngày, có ghi giờ) |
 | Vàng chợ đen | chogia.vn (vàng bông đẹp, đọc từ trang HTML) | Chưa có; lỗi thì bỏ dòng này |
-| CPI (tháng), GDP (quý) | Cục Thống kê, API bài viết nso.gov.vn, tự động | Số lần cập nhật trước → `manual_macro.json` |
+| CPI (tháng), GDP (quý) | Cục Thống kê, API bài viết nso.gov.vn → Trading Economics, tự động | Số lần cập nhật trước → `manual_macro.json` |
 | Lãi suất, M2 | Nhập tay trong `manual_macro.json` (sbv.gov.vn chặn truy cập tự động) | Lãi suất qua đêm tự ẩn sau 7 ngày kể từ `as_of` |
 | Tin tức | RSS CafeF, VnExpress Kinh doanh, Google News RSS (Reuters, Bloomberg) | Vietstock RSS, Tinnhanhchungkhoan RSS |
 

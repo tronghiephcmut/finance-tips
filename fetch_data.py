@@ -721,7 +721,10 @@ def _nso_get(path="", **params):
     import requests
     for wait in (3, 6, None):
         try:
-            return requests.get(NSO_API + path, params=params, headers=_UA, timeout=25).json()
+            r = requests.get(NSO_API + path, params=params, headers=_UA, timeout=25)
+            if "json" not in r.headers.get("content-type", ""):
+                raise RuntimeError(f"nso.gov.vn không trả dữ liệu (HTTP {r.status_code})")
+            return r.json()
         except requests.ConnectionError:
             if wait is None:
                 raise
@@ -736,8 +739,33 @@ def _nso_post(search, want):
             return title, _nso_text(c["content"]["rendered"]), p["date"][:10]
     raise RuntimeError(f"nso.gov.vn không có bài '{search}'")
 
+EN_MONTHS = {m: i for i, m in enumerate(("January", "February", "March", "April", "May", "June", "July", "August",
+                                         "September", "October", "November", "December"), 1)}
+
+def parse_te_cpi(text):
+    """"Inflation Rate in Vietnam decreased to 3.14 percent in November from 5.09 percent in October of 2026"."""
+    m = re.search(r"Inflation Rate in Vietnam [a-z ]+(-?[\d.]+) percent in ([A-Z][a-z]+)(?: from -?[\d.]+ percent in ([A-Z][a-z]+))? of (\d{4})", text)
+    if not m or m[2] not in EN_MONTHS:
+        raise RuntimeError("Trading Economics đổi cách viết, không đọc được CPI")
+    month, before = EN_MONTHS[m[2]], EN_MONTHS.get(m[3], 0)
+    return {"month": month, "year": int(m[4]) + (1 if before > month else 0), "yoy": float(m[1])}   # năm ghi theo tháng trước
+
+def parse_te_gdp(text):
+    m = re.search(r"\(GDP\) in Vietnam (\w+) ([\d.]+) percent in the (first|second|third|fourth) quarter of (\d{4}) over the same quarter", text)
+    if not m:
+        raise RuntimeError("Trading Economics đổi cách viết, không đọc được GDP")
+    return {"quarter": {"first": "I", "second": "II", "third": "III", "fourth": "IV"}[m[3]], "year": int(m[4]),
+            "yoy": -float(m[2]) if m[1] in ("contracted", "shrank", "decreased") else float(m[2])}
+
+def _te_page(slug):
+    import requests
+    r = requests.get(f"https://tradingeconomics.com/vietnam/{slug}", headers=_UA, timeout=25)
+    if r.status_code != 200:
+        raise RuntimeError(f"Trading Economics HTTP {r.status_code}")
+    return _nso_text(re.sub(r"(?is)<(script|style)[^>]*>.*?</\1>", " ", r.text))
+
 def nso_macro(cfg):
-    """CPI theo tháng và GDP theo quý từ bài công bố của Cục Thống kê. Phần nào lỗi thì dùng số lần cập nhật trước."""
+    """CPI theo tháng và GDP theo quý: Cục Thống kê → Trading Economics → số lần cập nhật trước."""
     prev, out, warn = previous_data().get("vn_macro_auto") or {}, {}, []
     def cpi():
         title, text, day = _nso_post("chỉ số giá tiêu dùng chỉ số giá vàng", lambda t: t.startswith("chỉ số giá tiêu dùng"))
@@ -745,20 +773,26 @@ def nso_macro(cfg):
     def gdp():
         _, text, day = _nso_post("báo cáo tình hình kinh tế xã hội quý", lambda t: t.startswith("báo cáo tình hình kinh tế") and " quý " in t)
         return {**parse_gdp(text), "published": day}
+    te = {"cpi": lambda: parse_te_cpi(_te_page("inflation-cpi")), "gdp": lambda: parse_te_gdp(_te_page("gdp-growth-annual"))}
+    period = lambda v: (v["year"], v.get("month") or ("I", "II", "III", "IV").index(v["quarter"]))
     for key, name, fn in (("cpi", "CPI", cpi), ("gdp", "GDP", gdp)):
-        try:
-            out[key] = fn()
-        except Exception as e:  # noqa
-            warn.append(f"{name}: {type(e).__name__}: {str(e)[:120]}" + ("; dùng số lần cập nhật trước" if prev.get(key) else ""))
-            if prev.get(key):
-                out[key] = prev[key]
+        for src, get in (("Cục Thống kê", fn), ("Trading Economics", te[key])):
+            try:
+                out[key] = {**get(), "src": src}
+                break
+            except Exception as e:  # noqa
+                warn.append(f"{name}, {src}: {type(e).__name__}: {str(e)[:120]}")
+        if prev.get(key) and (key not in out or period(prev[key]) > period(out[key])):
+            out[key] = prev[key]
+            warn.append(f"{name}: dùng số lần cập nhật trước")
     if not out:
         raise RuntimeError("; ".join(warn))
     if out.get("cpi"):                    # tháng trước thường có số trong khoảng ngày 3-6
         now, c = now_vn(), out["cpi"]
         if now.year * 12 + now.month - (c["year"] * 12 + c["month"]) > (1 if now.day > 10 else 2):
             warn.append(f"CPI mới nhất là tháng {c['month']}/{c['year']}, có thể đã có số mới hơn")
-    return {**out, "_src": "Cục Thống kê", "_warn": warn, "_as_of": max(v["published"] for v in out.values())}
+    return {**out, "_src": " + ".join(dict.fromkeys(v.get("src", "Cục Thống kê") for v in out.values())), "_warn": warn,
+            "_as_of": max((v["published"] for v in out.values() if v.get("published")), default=None)}
 
 def _gold_sjc_api():
     import requests
@@ -1179,7 +1213,7 @@ CATALOG = {
     "vn_fx_free": {"card": "vn_macro", "kind": "vn_fx_free", "title": "USD/VND tự do", "providers": ["tygiausd"],
                    "hint": "Giá USD thị trường tự do do tygiausd.org công bố, so với giá bán của Vietcombank. Giá tham khảo."},
     "vn_macro_auto": {"card": "vn_macro", "kind": "vn_macro_auto", "title": "CPI, GDP", "providers": ["nso"],
-                      "hint": "Bài công bố của Cục Thống kê: CPI đầu mỗi tháng, GDP đầu mỗi quý."},
+                      "hint": "Cục Thống kê, lỗi thì Trading Economics: CPI đầu mỗi tháng, GDP đầu mỗi quý."},
     "vn_macro_manual": {"card": "vn_macro", "kind": "manual", "title": "Lãi suất, M2", "providers": ["manual"],
                         "hint": "Sửa số trong manual_macro.json; dòng có max_age_days tự ẩn khi as_of quá hạn. CPI, GDP ở đó chỉ dùng khi nguồn tự động lỗi."},
     "vn_index": {"card": "vn_market", "kind": "vn_index", "title": "Chỉ số VN", "providers": ["auto", "vnstock"],
@@ -1315,13 +1349,14 @@ def build(cfg):
     c, g = auto.get("cpi"), auto.get("gdp")
     if c:
         tiles.append({"label": f"CPI T{c['month']}/{c['year']} (YoY)", "value": c["yoy"], "unit": "%",
-                      "sub": f"{sfmt(c['mom'])}% so với tháng trước" if c.get("mom") is not None else f"công bố {ddmm(c['published'])}"})
+                      "sub": f"{sfmt(c['mom'])}% so với tháng trước" if c.get("mom") is not None else f"theo {c.get('src', 'Cục Thống kê')}"})
         if c.get("avg") is not None:
             fx_notes.append(f"CPI bình quân {c['month']} tháng {c['year']}: {sfmt(c['avg'])}% so với cùng kỳ (Cục Thống kê, {ddmm(c['published'])}).")
     elif "cpi_yoy" in manual:
         tiles.append({**no_comments(manual["cpi_yoy"]), "unit": "%"})
     if g:
-        tiles.append({"label": f"GDP quý {g['quarter']}/{g['year']}", "value": g["yoy"], "unit": "%", "sub": f"công bố {ddmm(g['published'])}"})
+        tiles.append({"label": f"GDP quý {g['quarter']}/{g['year']}", "value": g["yoy"], "unit": "%",
+                      "sub": f"công bố {ddmm(g['published'])}" if g.get("published") else f"theo {g.get('src', 'Cục Thống kê')}"})
     elif "gdp" in manual:
         tiles.append({**no_comments(manual["gdp"]), "unit": "%"})
     if auto:
