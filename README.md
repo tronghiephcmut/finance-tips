@@ -13,6 +13,7 @@ summaries.json      các bản tóm tắt đã lưu (tối đa 40)
 check.py            kiểm tra chung trước khi commit: python check.py
 AGENTS.md           quy tắc cho mọi công cụ AI (Claude, Codex, Gemini, Cursor…)
 docs/STATUS.md      việc đang làm dở, để chuyển máy hoặc chuyển công cụ AI
+git_menu.py         cửa sổ nút bấm thay cho lệnh Git (nhấp đúp git-menu.bat / git-menu.command)
 ```
 
 ## Chạy
@@ -52,6 +53,18 @@ python3 fetch_data.py --serve
 Trang tự mở tại `http://localhost:8000/index.html`. Ở chế độ này nút **⚙ → Lưu & cập nhật** ghi thẳng
 `sources.json` trên máy và lấy dữ liệu lại (30–60 giây), nút **⟳ Cập nhật ngay** cũng chạy ngay. Ctrl+C để dừng.
 Mở file `index.html` trực tiếp (double-click) thì chỉ xem được, không lưu được.
+
+## Lấy code về, đẩy code lên bằng nút bấm
+
+Windows: nhấp đúp `git-menu.bat`. Mac: nhấp đúp `git-menu.command`. Linux: `python3 git_menu.py`.
+
+1. **Bắt đầu làm**: lấy bản mới nhất, hiện việc đang dở trong `docs/STATUS.md`.
+2. **Xem thay đổi**: chỉ xem, không gửi gì.
+3. **Lưu & đẩy lên**: chạy `check.py`, commit, gộp bản mới của bot rồi push lên nhánh hiện tại.
+   Có lỗi hoặc xung đột thì dừng, commit của bạn vẫn còn trên máy.
+4. **Xem kết quả trên GitHub**: mở trang Actions.
+
+Mỗi máy cần cài Git, Python và đăng nhập GitHub một lần.
 
 ## Đổi nguồn ngay trên trang
 

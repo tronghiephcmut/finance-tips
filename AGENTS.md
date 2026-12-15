@@ -26,6 +26,7 @@ từng tính năng: `README.md`. Trả lời, viết giao diện, chú thích co
 | `manual_macro.json` | Số liệu nhập tay |
 | `summaries.json` | Kết quả tóm tắt, script ghi |
 | `sample_data.json` | Dữ liệu mẫu để thử giao diện và cho `check.py` |
+| `git_menu.py` | Cửa sổ nút bấm cho người dùng (pull, commit, push); AI dùng lệnh Git trực tiếp |
 | `.github/workflows/` | `update.yml` (mỗi giờ), `summarize.yml` (gọi từ trang), `check.yml` (chạy `check.py`) |
 
 ## index.html: đọc và sửa tiết kiệm
