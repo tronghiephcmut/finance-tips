@@ -7,7 +7,7 @@ Windows: nhấp đúp git-menu.bat     Mac: nhấp đúp git-menu.command     Li
 Nguyên tắc: không bao giờ ghi đè hay xoá việc của ai (không force push, không reset). Có lỗi hoặc xung đột
 thì dừng, đưa repo về trạng thái an toàn và báo rõ. Chỉ dùng thư viện chuẩn.
 """
-import os, queue, re, subprocess, sys, threading, webbrowser
+import argparse, os, queue, re, subprocess, sys, threading, webbrowser
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BLOCK = re.compile(r'(<script id="market-data" type="application/json">)(.*?)(</script>)', re.S)
@@ -85,10 +85,10 @@ def start_work(log):
     git("fetch", fail="Không kết nối được GitHub")
     ahead, behind = count("@{u}..HEAD"), count("HEAD..@{u}")
     if ahead and behind:
-        log(f"Máy này có {ahead} commit chưa đẩy, GitHub có {behind} commit mới. Bấm 'Lưu & đẩy lên' để gộp hai bên.")
+        log(f"Máy này có {ahead} commit chưa đẩy, GitHub có {behind} commit mới. Bấm 'Save & push' để gộp hai bên.")
     elif behind:
         git("merge", "--ff-only", "@{u}", fail="Chưa lấy về được vì có file đang sửa dở trùng với bản mới. "
-                                               "Không có gì bị mất; bấm 'Lưu & đẩy lên' để lưu trước")
+                                               "Không có gì bị mất; bấm 'Save & push' để lưu trước")
         log(f"Đã lấy về {behind} commit mới.")
     else:
         log("Máy này đã có bản mới nhất." + (f" Còn {ahead} commit chưa đẩy lên." if ahead else ""))
@@ -160,7 +160,7 @@ def actions_url():
 
 
 # ----------------------------------------------------------------- Cửa sổ
-def main():
+def main(action=None):
     try:
         import tkinter as tk
         from tkinter import scrolledtext
@@ -226,10 +226,10 @@ def main():
             write(f"\nDỪNG: {e}", "loi")
             return
         if not ch:
-            job("Lưu & đẩy lên", save_and_push)
+            job("Save & push", save_and_push)
             return
         d = tk.Toplevel(root, padx=14, pady=12)
-        d.title("Lưu & đẩy lên")
+        d.title("Save & push")
         d.transient(root)
         tk.Label(d, text=f"{len(ch)} file sau sẽ được lưu và đẩy lên GitHub:", anchor="w").pack(fill="x")
         box = scrolledtext.ScrolledText(d, width=70, height=min(12, len(ch) + 1), font="TkFixedFont")
@@ -254,9 +254,9 @@ def main():
                 d.bell()
                 return
             d.destroy()
-            job("Lưu & đẩy lên", save_and_push, text, data and drop.get())
-        tk.Button(row, text="Lưu & đẩy lên", command=ok, padx=10).pack(side="right")
-        tk.Button(row, text="Huỷ", command=d.destroy, padx=10).pack(side="right", padx=6)
+            job("Save & push", save_and_push, text, data and drop.get())
+        tk.Button(row, text="Save & push", command=ok, padx=10).pack(side="right")
+        tk.Button(row, text="Cancel", command=d.destroy, padx=10).pack(side="right", padx=6)
         msg.bind("<Return>", ok)
         d.bind("<Escape>", lambda _: d.destroy())
         d.grab_set()
@@ -267,19 +267,33 @@ def main():
         log("Đang mở " + url)
         webbrowser.open(url)
 
-    for text, cmd in (("1. Bắt đầu làm", lambda: job("Bắt đầu làm", start_work)),
-                      ("2. Xem thay đổi", lambda: job("Xem thay đổi", show_changes)),
-                      ("3. Lưu & đẩy lên", ask_save),
-                      ("4. Xem kết quả trên GitHub", lambda: job("Xem kết quả trên GitHub", open_actions))):
+    for name, text, cmd in (("start", "Start work", lambda: job("Start work", start_work)),
+                            ("changes", "View changes", lambda: job("View changes", show_changes)),
+                            ("save", "Save & push", ask_save),
+                            ("actions", "GitHub Actions", lambda: job("GitHub Actions", open_actions))):
         b = tk.Button(bar, text=text, command=cmd, padx=10, pady=8)
         b.pack(side="left", expand=True, fill="x", padx=3)
         buttons.append(b)
-    write("1. Bắt đầu làm: lấy bản mới nhất, xem việc đang dở\n"
-          "2. Xem thay đổi: chỉ xem, không gửi gì\n"
-          "3. Lưu & đẩy lên: kiểm tra, commit, gộp bản mới của bot rồi push\n"
-          "4. Xem kết quả trên GitHub: mở trang Actions")
+        if name == action:
+            root.after(200, b.invoke)
+    write("Start work: lấy bản mới nhất, xem việc đang dở\n"
+          "View changes: chỉ xem, không gửi gì\n"
+          "Save & push: kiểm tra, commit, gộp bản mới của bot rồi push\n"
+          "GitHub Actions: mở trang kết quả trên GitHub")
+    root.lift()
+    root.focus_force()
     poll()
     root.mainloop()
 
+def open_window(action):
+    """Mở cửa sổ ở tiến trình riêng rồi thoát ngay (dùng cho nút trong app Claude)."""
+    subprocess.Popen([sys.executable, os.path.abspath(__file__), action], cwd=HERE, stdin=subprocess.DEVNULL,
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
+                     creationflags=getattr(subprocess, "DETACHED_PROCESS", 0))
+
 if __name__ == "__main__":
-    main()
+    ap = argparse.ArgumentParser(description="Menu Git bằng nút bấm")
+    ap.add_argument("action", nargs="?", choices=["start", "changes", "save", "actions"], help="bấm sẵn nút này khi mở")
+    ap.add_argument("--detach", action="store_true", help="mở cửa sổ ở tiến trình riêng rồi thoát ngay")
+    a = ap.parse_args()
+    open_window(a.action) if a.detach and a.action else main(a.action)

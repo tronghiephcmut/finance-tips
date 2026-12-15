@@ -24,6 +24,8 @@ Không có.
 
 - 2026-12-15: Quy tắc cho AI chỉ nằm ở `AGENTS.md`, kiểm tra chung bằng `check.py`, để đổi công cụ không đổi chất lượng.
 - `check.py` chỉ dùng thư viện chuẩn và không gọi mạng, để máy nào cũng chạy được và không lỗi vì nguồn ngoài hỏng.
+- Nút Git trong app Claude: hàng dưới ô nhập chỉ giữ chữ và nút thường (app bỏ `Select`), nên danh sách việc phải mở ở
+  dải phía trên ô nhập. Logic Git chỉ nằm ở `git_menu.py`, nút chỉ gọi nó.
 
 ## Mẫu cho mục "Đang làm"
 

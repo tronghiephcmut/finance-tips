@@ -1,0 +1,6 @@
+{
+  "name": "git-menu",
+  "version": "0.3.0",
+  "description": "A Git button under the message box, for projects that have git_menu.py",
+  "types": "./types/index.d.ts"
+}

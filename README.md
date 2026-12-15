@@ -58,13 +58,16 @@ Mở file `index.html` trực tiếp (double-click) thì chỉ xem được, kh�
 
 Windows: nhấp đúp `git-menu.bat`. Mac: nhấp đúp `git-menu.command`. Linux: `python3 git_menu.py`.
 
-1. **Bắt đầu làm**: lấy bản mới nhất, hiện việc đang dở trong `docs/STATUS.md`.
-2. **Xem thay đổi**: chỉ xem, không gửi gì.
-3. **Lưu & đẩy lên**: chạy `check.py`, commit, gộp bản mới của bot rồi push lên nhánh hiện tại.
+1. **Start work**: lấy bản mới nhất, hiện việc đang dở trong `docs/STATUS.md`.
+2. **View changes**: chỉ xem, không gửi gì.
+3. **Save & push**: chạy `check.py`, commit, gộp bản mới của bot rồi push lên nhánh hiện tại.
    Có lỗi hoặc xung đột thì dừng, commit của bạn vẫn còn trên máy.
-4. **Xem kết quả trên GitHub**: mở trang Actions.
+4. **GitHub Actions**: mở trang Actions.
 
 Mỗi máy cần cài Git, Python và đăng nhập GitHub một lần.
+
+Trong app Claude (tab Code), dự án này có sẵn nút **Git ▾** ở hàng dưới ô nhập: bấm vào rồi chọn một trong 4 việc trên.
+Nút do `.claude/skills/git-menu/` vẽ, chỉ Claude dùng; công cụ khác thì mở menu bằng các file ở trên.
 
 ## Đổi nguồn ngay trên trang
 
