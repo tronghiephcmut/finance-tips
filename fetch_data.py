@@ -1484,6 +1484,14 @@ def write_html(data, out):
     with open(out, "w", encoding="utf-8") as f:
         f.write(html)
 
+def update_market_map():
+    """Tab Bản đồ nhiệt (market_map.py, file dữ liệu riêng). Hỏng thì chỉ ghi cảnh báo, bản tin vẫn ra."""
+    try:
+        import market_map
+        ERRORS.extend(market_map.update())
+    except Exception as e:  # noqa
+        ERRORS.append(f"Bản đồ nhiệt: {type(e).__name__}: {str(e)[:120]}")
+
 # ----------------------------------------------------------------- Chạy trên máy: Lưu nguồn & Cập nhật ngay không cần GitHub
 def merge_block(old, new):
     out = dict(new)
@@ -1512,6 +1520,7 @@ def serve(port=8000, open_browser=True):
                 ERRORS.clear()
                 data = build(load("sources.json"))
                 write_html(data, os.path.join(HERE, "index.html"))
+                update_market_map()
                 state.update(generated_at=data["meta"]["generated_at"], error=None, warnings=list(ERRORS))
             except Exception as e:  # noqa
                 state["error"] = f"{type(e).__name__}: {e}"
@@ -1618,6 +1627,8 @@ if __name__ == "__main__":
         sys.exit(0)
     data = load("sample_data.json") if a.sample else build(load("sources.json"))
     write_html(data, a.out)
+    if not a.sample and os.path.abspath(a.out) == os.path.join(HERE, "index.html"):
+        update_market_map()
     if a.dump:
         with open(a.dump, "w", encoding="utf-8") as f:
             json.dump(sanitize_json(data), f, ensure_ascii=False, indent=1, allow_nan=False)

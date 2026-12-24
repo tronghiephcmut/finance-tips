@@ -20,6 +20,8 @@ từng tính năng: `README.md`. Trả lời, viết giao diện, chú thích co
 | File | Vai trò |
 |---|---|
 | `index.html` | Giao diện (CSS, HTML, JavaScript thuần) **và** khối dữ liệu `market-data` do script ghi |
+| `ban-do-nhiet.html/.css/.js` | Tab Bản đồ nhiệt: treemap, dòng tiền ngành |
+| `market_map.py` | Lấy và tính dữ liệu cho tab đó; ghi `ban-do-nhiet-data.js` (không sửa tay) |
 | `danh-gia.html/.css/.js`, `danh-gia-pdf.js` | Tab Đánh giá tài chính: form và báo cáo A4, không gửi dữ liệu đi |
 | `danh-gia-core.js` | Bộ câu hỏi, thang điểm; sửa xong chạy `node docs/tao-tai-lieu.js` |
 | `fetch_data.py` | Lấy số liệu; `CATALOG` + `PROVIDERS` khai báo nguồn; `build()` lắp dữ liệu; `write_html()` ghi trang; `serve()` chạy trên máy |

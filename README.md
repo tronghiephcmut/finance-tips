@@ -10,6 +10,8 @@ manual_macro.json   lãi suất, M2, vùng hỗ trợ/kháng cự – số liệ
 sample_data.json    dữ liệu mẫu (theo ảnh tham khảo) để xem thử giao diện
 summarize.py        card "Tóm tắt nội dung": đọc đoạn văn / bài báo / YouTube rồi tóm tắt
 summaries.json      các bản tóm tắt đã lưu (tối đa 40)
+ban-do-nhiet.html   tab "Bản đồ nhiệt" (kèm ban-do-nhiet.css, ban-do-nhiet.js)
+market_map.py       lấy dữ liệu cho tab đó, ghi vào ban-do-nhiet-data.js
 danh-gia.html       tab "Đánh giá tài chính" (kèm danh-gia.css, danh-gia.js, danh-gia-pdf.js)
 danh-gia-core.js    bộ câu hỏi, thang điểm và cách viết báo cáo
 check.py            kiểm tra chung trước khi commit: python check.py
@@ -147,6 +149,15 @@ Card Hàng hóa & tiền tệ có 3 dòng, đơn vị triệu đồng/lượng, 
 - **SJC so với chợ đen**: trừ đi giá vàng bông đẹp của chogia.vn. Giá tham khảo từ một nguồn, khác loại với vàng miếng SJC.
 
 Ghi chú dưới card nêu nguồn và giờ của từng số. Nguồn nào lỗi thì bỏ dòng tương ứng, không thay bằng số nhập tay cũ.
+
+## Bản đồ nhiệt và dòng tiền ngành
+
+Tab **Bản đồ nhiệt**: mọi cổ phiếu HOSE, HNX xếp theo ngành ICB. Chọn kỳ (phiên này, 5 phiên, 20 phiên), sàn và cách tính độ lớn ô
+(giá trị giao dịch, vốn hóa, khối ngoại, tự doanh). Bấm tên ngành để xem nhóm nhỏ, từng mã và dòng tiền 20 phiên của ngành đó.
+
+- **Sức hút tiền** = tỷ trọng khớp lệnh của ngành trong kỳ ÷ tỷ trọng của 20 phiên trước. So tỷ trọng nên xem được cả khi đang trong phiên.
+- Nguồn: SSI (giá, khớp lệnh, khối ngoại), VNDirect (ngành, lịch sử, tự doanh), TradingView (vốn hóa). Tự doanh có sau giờ đóng cửa.
+- Dữ liệu cập nhật cùng bản tin (mỗi giờ hoặc nút **⟳ Cập nhật ngay**). Chạy riêng: `python market_map.py`.
 
 ## Đánh giá tài chính cá nhân
 

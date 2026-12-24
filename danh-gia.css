@@ -2,7 +2,7 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; background: #e9edf2; color: var(--ink); font: 16px/1.5 Inter, "Segoe UI", system-ui, sans-serif; }
-.tabs { display: flex; gap: 6px; max-width: 1360px; margin: 0 auto; padding: 10px 14px 0; font-size: 13px; }
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; max-width: 1360px; margin: 0 auto; padding: 10px 14px 0; font-size: 13px; }
 .tabs a { padding: 6px 14px; border-radius: 7px; border: 1px solid var(--line); background: #fff; color: var(--ink); font-weight: 600; text-decoration: none; }
 .tabs a:hover { border-color: #2458e6; }
 .tabs a[aria-current] { background: #2458e6; border-color: #2458e6; color: #fff; }

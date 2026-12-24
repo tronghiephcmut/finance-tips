@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bản đồ nhiệt thị trường</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="ban-do-nhiet.css">
+</head>
+<body>
+<div class="wrap">
+<nav class="tabs" aria-label="Các mục"><a href="index.html">Bản tin</a><a href="ban-do-nhiet.html" aria-current="page">Bản đồ nhiệt</a><a href="danh-gia.html">Đánh giá tài chính</a></nav>
+<header>
+  <h1>Bản đồ nhiệt <span>thị trường</span></h1>
+  <span class="date" id="m-date">—</span>
+  <span class="meta" id="m-meta"></span>
+  <p class="summary" id="insight">Đang tải dữ liệu…</p>
+  <p class="warn" id="warn" hidden></p>
+</header>
+<div class="filters">
+  <div class="seg" id="f-per" role="group" aria-label="Kỳ"></div>
+  <div class="seg" id="f-ex" role="group" aria-label="Sàn"></div>
+  <div class="seg" id="f-size" role="group" aria-label="Độ lớn ô theo"></div>
+</div>
+<section class="card">
+  <div class="card-h"><h2 id="map-title"></h2><button class="btn" id="back" hidden>← Toàn thị trường</button><div class="legend" id="legend"></div></div>
+  <div id="map" role="group" aria-label="Bản đồ nhiệt, số liệu đầy đủ ở các bảng bên dưới"></div>
+  <p class="hint" id="map-hint"></p>
+</section>
+<section class="card">
+  <div class="card-h"><h2 id="flow-title"></h2></div>
+  <div class="charts" id="charts"></div>
+</section>
+<section class="card" id="stocks-card" hidden>
+  <div class="card-h"><h2 id="stocks-title"></h2></div>
+  <div class="scroll" id="stocks"></div>
+</section>
+<section class="card">
+  <div class="card-h"><h2>Dòng tiền theo ngành</h2><span class="meta">Bấm một ngành để đi sâu, bấm tên cột để sắp xếp</span></div>
+  <div class="scroll" id="sectors"></div>
+</section>
+<footer>
+  <p><b>Sức hút tiền</b>: tỷ trọng giá trị khớp lệnh của ngành (hoặc mã) trong kỳ, chia cho tỷ trọng thường thấy ở 20 phiên trước. 1,5x là tiền đang tập trung gấp rưỡi bình thường; không cho biết là tiền mua hay bán. <b>Tiền vào mã tăng</b>: phần giá trị khớp lệnh nằm ở các mã tăng giá.</p>
+  <p>% của ngành tính theo trọng số vốn hóa. Giá trị giao dịch là khớp lệnh, không gồm thỏa thuận. Khối ngoại và tự doanh là mua trừ bán. Nguồn: SSI iBoard, VNDirect (ngành theo chuẩn ICB, lịch sử, tự doanh), TradingView (vốn hóa). Dữ liệu tham khảo, không phải khuyến nghị mua bán.</p>
+</footer>
+</div>
+<div id="tip" role="status" hidden></div>
+<script src="ban-do-nhiet.js"></script>
+</body>
+</html>

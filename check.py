@@ -124,6 +124,51 @@ def assessment():
         r = subprocess.run([node, *args], cwd=HERE, capture_output=True, encoding="utf-8", errors="replace")
         assert r.returncode == 0, "trang đánh giá tài chính:\n" + (r.stdout + r.stderr)[-1500:]
 
+def market_map():
+    import market_map as M
+    data = M.read()
+    assert data.get("stocks"), "ban-do-nhiet-data.js trống hoặc sai định dạng"
+    assert data["cols"] == M.COLS and all(len(s) == len(M.COLS) for s in data["stocks"]), "số cột dữ liệu không khớp COLS"
+    # Hai mã, 21 phiên giả: kiểm tra phép tính bằng số nhẩm được
+    days = [f"2026-01-{d:02d}" for d in range(1, 22)]
+    def row(code, price, buy):
+        return {"stockSymbol": code, "_ex": "HOSE", "tradingDate": "20260121", "refPrice": 10000, "matchedPrice": price, "ceiling": 10700,
+                "floor": 9300, "nmTotalTradedValue": 2e9, "buyForeignValue": buy, "sellForeignValue": 1e9}
+    # AAA có giá trần; BBB không khớp lệnh
+    raw = {"board": [row("AAA", 10700, 3e9), row("BBB", 0, 1e9)],
+           "icb": [{"industryCode": "8300", "industryLevel": "2", "vietnameseName": "Ngân hàng", "codeList": "AAA,BBB"}],
+           "caps": {"AAA": [1e12, 1, 1]},
+           "price": [{"code": "AAA", "date": d, "nmValue": 1e9, "adClose": 10} for d in days],
+           "foreign": [{"code": "AAA", "tradingDate": d, "netVal": -1e9} for d in days],
+           "prop": [{"code": "AAA", "date": d, "netVal": 1e9} for d in days[:-1]]}
+    out = M.assemble(raw)
+    a, b = (dict(zip(M.COLS, s)) for s in out["stocks"])
+    got = {k: a[k] for k in ("d", "w", "limit", "v", "v5", "b", "f", "f5", "p", "p5", "cap")}
+    assert got == {"d": 7.0, "w": 7.0, "limit": 1, "v": 2.0, "v5": 6.0, "b": 20.0, "f": 2.0, "f5": -2.0, "p": 1.0, "p5": 5.0, "cap": 1000}, f"tính sai: {got}"
+    assert b["price"] == 10 and b["d"] == 0 and b["cap"] is None, "mã không khớp lệnh phải giữ giá tham chiếu"
+    assert out["prop_as_of"] == {"HOSE": "2026-01-20"} and out["hist"]["HOSE"]["8300"]["p"][-1] is None, "tự doanh chưa công bố thì để trống"
+    # Cả sàn không có số khối ngoại = thiếu dữ liệu, không được ghi thành 0
+    gap = M.assemble(dict(raw, board=[dict(x, buyForeignValue=0, sellForeignValue=0) for x in raw["board"]], foreign=raw["foreign"][:-1]))
+    g = dict(zip(M.COLS, gap["stocks"][0]))
+    assert g["f"] is None and g["f5"] == -5 and gap["warn"] and gap["hist"]["HOSE"]["8300"]["f"][-1] is None, "thiếu khối ngoại phải để trống"
+    # Sàn nghỉ giao dịch: dùng phiên gần nhất của sàn đó, không hiện thành 0
+    off = M.assemble(dict(raw, board=raw["board"] + [dict(row("CCC", 0, 0), _ex="HNX", nmTotalTradedValue=0, sellForeignValue=0)],
+                          icb=[dict(raw["icb"][0], codeList="AAA,BBB,CCC")],
+                          price=raw["price"] + [{"code": "CCC", "date": d, "nmValue": 3e9 * (d < days[-1]), "adClose": 10, "pctChange": 2} for d in days]))
+    c = next(dict(zip(M.COLS, s)) for s in off["stocks"] if s[0] == "CCC")
+    assert off["sessions"]["HNX"] == days[-2] and c["v"] == 3 and c["d"] == 2 and off["hist"]["HNX"]["8300"]["v"][-1] is None, "sàn nghỉ giao dịch xử lý sai"
+    # VNDirect lỗi: vẫn ra bản đồ, nối phiên mới vào lịch sử cũ
+    raw2 = {"board": [dict(x, tradingDate="20260122") for x in raw["board"]], "price": [], "foreign": [], "prop": []}
+    nxt = M.assemble(raw2, out)
+    h = nxt["hist"]["HOSE"]["8300"]
+    assert nxt["dates"][-2:] == ["2026-01-21", "2026-01-22"] and len(nxt["dates"]) == len(h["v"]) == 20 and h["v"][-1] == 4, "nối lịch sử sai"
+    node = shutil.which("node")
+    if not node:
+        raise Skip("đã kiểm tra số liệu; cú pháp JavaScript cần Node.js, GitHub Actions sẽ kiểm tra")
+    for name in ("ban-do-nhiet.js", "ban-do-nhiet-data.js"):
+        r = subprocess.run([node, "--check", name], cwd=HERE, capture_output=True, encoding="utf-8", errors="replace")
+        assert r.returncode == 0, f"{name} sai cú pháp:\n" + r.stderr[:600]
+
 def secrets():
     names = [n for n in git("ls-files", "-z", "--cached", "--others", "--exclude-standard").split("\0") if n]
     assert ".env" not in names, ".env không được đưa vào Git"
@@ -140,7 +185,7 @@ def secrets():
 CHECKS = [("Cú pháp Python (theo bản 3.12 chạy online)", python_syntax), ("Các file JSON", json_files),
           ("Cấu hình nguồn sources.json", sources_config), ("Đọc và định dạng số", number_format),
           ("Dựng trang từ dữ liệu mẫu", build_page), ("id mà JavaScript dùng", page_ids),
-          ("Cú pháp JavaScript", page_js), ("Đánh giá tài chính", assessment),
+          ("Cú pháp JavaScript", page_js), ("Đánh giá tài chính", assessment), ("Bản đồ nhiệt", market_map),
           ("Không lộ key", secrets)]
 
 def main():
