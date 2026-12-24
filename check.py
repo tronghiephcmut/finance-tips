@@ -116,6 +116,14 @@ def page_js():
             r = subprocess.run([node, "--check", path], capture_output=True, encoding="utf-8", errors="replace")
             assert r.returncode == 0, "JavaScript sai cú pháp:\n" + r.stderr[:600]
 
+def assessment():
+    node = shutil.which("node")
+    if not node:
+        raise Skip("chưa cài Node.js, GitHub Actions sẽ kiểm tra")
+    for args in (["--check", "danh-gia.js"], ["--check", "danh-gia-pdf.js"], ["--test", "danh-gia.test.js"]):
+        r = subprocess.run([node, *args], cwd=HERE, capture_output=True, encoding="utf-8", errors="replace")
+        assert r.returncode == 0, "trang đánh giá tài chính:\n" + (r.stdout + r.stderr)[-1500:]
+
 def secrets():
     names = [n for n in git("ls-files", "-z", "--cached", "--others", "--exclude-standard").split("\0") if n]
     assert ".env" not in names, ".env không được đưa vào Git"
@@ -132,7 +140,8 @@ def secrets():
 CHECKS = [("Cú pháp Python (theo bản 3.12 chạy online)", python_syntax), ("Các file JSON", json_files),
           ("Cấu hình nguồn sources.json", sources_config), ("Đọc và định dạng số", number_format),
           ("Dựng trang từ dữ liệu mẫu", build_page), ("id mà JavaScript dùng", page_ids),
-          ("Cú pháp JavaScript", page_js), ("Không lộ key", secrets)]
+          ("Cú pháp JavaScript", page_js), ("Đánh giá tài chính", assessment),
+          ("Không lộ key", secrets)]
 
 def main():
     if hasattr(sys.stdout, "reconfigure"):

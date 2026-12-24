@@ -21,6 +21,11 @@
 body{margin:0;background:var(--bg);color:var(--ink);font:13px/1.45 "Be Vietnam Pro",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums}
 .wrap{max-width:1360px;margin:0 auto;padding:10px 14px 14px}
 
+.tabs{display:flex;gap:6px;margin-bottom:8px}
+.tabs a{padding:6px 14px;border-radius:7px;color:var(--ink);font-size:13px;font-weight:600;text-decoration:none;border:1px solid var(--line);background:var(--card)}
+.tabs a:hover{border-color:var(--blue)}
+.tabs a[aria-current]{background:var(--blue);border-color:var(--blue);color:#fff}
+
 header{background:var(--card);border-radius:10px;padding:10px 16px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
 header h1{margin:0;font-size:18px;font-weight:800;letter-spacing:-.01em}
 header h1 span{color:var(--blue)}
@@ -204,6 +209,7 @@ input[type=checkbox]{width:auto}
 </head>
 <body>
 <div class="wrap">
+<nav class="tabs" aria-label="Các mục"><a href="index.html" aria-current="page">Bản tin</a><a href="danh-gia.html">Đánh giá tài chính</a></nav>
 <header>
   <h1>Bản tin sáng <span>thị trường tài chính</span></h1>
   <span class="date" id="m-date">—</span>

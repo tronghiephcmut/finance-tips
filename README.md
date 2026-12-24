@@ -10,6 +10,8 @@ manual_macro.json   lãi suất, M2, vùng hỗ trợ/kháng cự – số liệ
 sample_data.json    dữ liệu mẫu (theo ảnh tham khảo) để xem thử giao diện
 summarize.py        card "Tóm tắt nội dung": đọc đoạn văn / bài báo / YouTube rồi tóm tắt
 summaries.json      các bản tóm tắt đã lưu (tối đa 40)
+danh-gia.html       tab "Đánh giá tài chính" (kèm danh-gia.css, danh-gia.js, danh-gia-pdf.js)
+danh-gia-core.js    bộ câu hỏi, thang điểm và cách viết báo cáo
 check.py            kiểm tra chung trước khi commit: python check.py
 AGENTS.md           quy tắc cho mọi công cụ AI (Claude, Codex, Gemini, Cursor…)
 docs/STATUS.md      việc đang làm dở, để chuyển máy hoặc chuyển công cụ AI
@@ -145,6 +147,15 @@ Card Hàng hóa & tiền tệ có 3 dòng, đơn vị triệu đồng/lượng, 
 - **SJC so với chợ đen**: trừ đi giá vàng bông đẹp của chogia.vn. Giá tham khảo từ một nguồn, khác loại với vàng miếng SJC.
 
 Ghi chú dưới card nêu nguồn và giờ của từng số. Nguồn nào lỗi thì bỏ dòng tương ứng, không thay bằng số nhập tay cũ.
+
+## Đánh giá tài chính cá nhân
+
+Tab **Đánh giá tài chính** ở đầu trang: tối đa 39 câu, chấm 7 trụ cột (thang 0–10), xuất báo cáo một trang A4 qua nút
+**Tải file PDF**. Chấm theo quy tắc cố định, không dùng AI. Câu trả lời chỉ nằm trong tab trình duyệt của người làm,
+không gửi đi đâu và mất khi đóng tab. Gửi riêng cho người học link `danh-gia.html`.
+
+Sửa câu hỏi hoặc điểm trong `danh-gia-core.js`, rồi chạy `node docs/tao-tai-lieu.js` để cập nhật
+`docs/bo-cau-hoi-danh-gia-tai-chinh.md`.
 
 ## Sự kiện sắp diễn ra
 

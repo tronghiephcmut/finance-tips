@@ -20,6 +20,8 @@ từng tính năng: `README.md`. Trả lời, viết giao diện, chú thích co
 | File | Vai trò |
 |---|---|
 | `index.html` | Giao diện (CSS, HTML, JavaScript thuần) **và** khối dữ liệu `market-data` do script ghi |
+| `danh-gia.html/.css/.js`, `danh-gia-pdf.js` | Tab Đánh giá tài chính: form và báo cáo A4, không gửi dữ liệu đi |
+| `danh-gia-core.js` | Bộ câu hỏi, thang điểm; sửa xong chạy `node docs/tao-tai-lieu.js` |
 | `fetch_data.py` | Lấy số liệu; `CATALOG` + `PROVIDERS` khai báo nguồn; `build()` lắp dữ liệu; `write_html()` ghi trang; `serve()` chạy trên máy |
 | `summarize.py` | Card Tóm tắt nội dung: Gemini → Claude → trích câu |
 | `sources.json` | Cấu hình nguồn. Trang web cũng ghi file này, khoá bắt đầu bằng `_` là ghi chú |
